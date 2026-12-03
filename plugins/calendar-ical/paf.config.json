@@ -2,6 +2,6 @@
   "plugins": {
     "code-style": {}
   },
-  "framework": "v7.0.0",
-  "commit": "a3fd1e4573a0b74e513ad59a1ab86881784df9df"
+  "framework": "v7.1.1",
+  "commit": "5134e36bb3de4ec28c437cc2ab2788275db1413c"
 }
