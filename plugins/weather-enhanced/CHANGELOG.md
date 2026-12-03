@@ -4,6 +4,12 @@ All notable changes to Weather Enhanced are recorded here, following [Keep a Cha
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-03
+
+### Changed
+
+- Saving the settings page now finishes clearing a held API key or rate limit before the page closes, so a corrected key takes effect straight away.
+
 ## [1.1.0] - 2026-11-18
 
 ### Added

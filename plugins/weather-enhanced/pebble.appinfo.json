@@ -2,7 +2,7 @@
   "name": "weather-enhanced",
   "displayName": "Weather Enhanced",
   "uuid": "55e15682-999f-4ffa-bc43-6798e11a4b26",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "sdkVersion": "3",
   "projectType": "plugin",
   "configPage": "config.html",
