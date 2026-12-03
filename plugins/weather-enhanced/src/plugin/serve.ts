@@ -14,8 +14,10 @@
  */
 
 import { readSettings } from '../../paf/ts/plugin-app/settings';
-import { locationInstance, pebbleAppUnits } from '../../paf/ts/plugin-app/weather';
-import type { UnitOverrides, WeatherPlace } from '../../paf/ts/plugin-app/weather';
+import { pebbleAppUnits } from '../../paf/ts/plugin-app/preferences';
+import type { UnitOverrides } from '../../paf/ts/plugin-app/preferences';
+import { locationInstance } from '../../paf/ts/plugin-app/weather';
+import type { WeatherPlace } from '../../paf/ts/plugin-app/weather';
 import type { PluginPebble } from '../../paf/ts/plugin-app/runtime';
 import type { SourceInstance } from '../../paf/ts/plugin-sources/types';
 import type { RequestFn, SendHook } from '../../paf/ts/pkjs/request';

@@ -12,8 +12,10 @@
 import { handleSettings, readSettings } from '../../paf/ts/plugin-app/settings';
 import type { SettingsOptions, SettingsStorage } from '../../paf/ts/plugin-app/settings';
 import type { PluginPebble } from '../../paf/ts/plugin-app/runtime';
-import { NO_UNITS, listWeatherPlaces, readPebbleAppUnits } from '../../paf/ts/plugin-app/weather';
-import type { ListedWeatherPlace, WeatherUnits } from '../../paf/ts/plugin-app/weather';
+import { NO_UNITS, readPebbleAppUnits } from '../../paf/ts/plugin-app/preferences';
+import type { WeatherUnits } from '../../paf/ts/plugin-app/preferences';
+import { listWeatherPlaces } from '../../paf/ts/plugin-app/weather';
+import type { ListedWeatherPlace } from '../../paf/ts/plugin-app/weather';
 import { ADD_PLACE_MESSAGE, PLACES_MESSAGE, PROVIDERS, UNITS_MESSAGE } from '../settings';
 import type { ProviderId } from '../settings';
 import { liftKeyStops, liftRateLimits } from './gates';
