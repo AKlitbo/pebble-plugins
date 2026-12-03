@@ -4,6 +4,8 @@ All notable changes to Calendar Enhanced + iCal are recorded here, following [Ke
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-03
+
 ### Fixed
 
 - Fixed Save failing on the settings page with "setTimeout is not available to plugins". Your settings were kept, but the page stayed open with the error.
