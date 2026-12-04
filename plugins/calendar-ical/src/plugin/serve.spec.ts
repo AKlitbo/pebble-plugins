@@ -531,11 +531,11 @@ describe('midnight', () => {
   });
 });
 
-describe('Hide Events Titled from the settings', () => {
+describe('Hide Events Titled saved before the text rules', () => {
   // Thursday's team lunch and standup
   const LUNCH = feedOf({ title: 'Team Lunch', start: '20261105T170000Z', end: '20261105T180000Z' }, { title: 'Standup', start: '20261105T150000Z', end: '20261105T153000Z' });
 
-  /** The box has to reach the agenda from the saved settings as a comma list, for the phone's events and a feed's. */
+  /** A wearer who updates and never opens the page keeps hiding what the box hid, on the phone's events and a feed's. */
   test('hides the events whose titles match the saved words', async () => {
     const phone = phoneWith({ PHONE_CALENDARS: true, FEED1_ON: true, FEED1_NAME: 'Team', HIDE_TITLED: 'dentist, Lunch' });
 
@@ -553,6 +553,44 @@ describe('Hide Events Titled from the settings', () => {
     const result = shown(answers);
 
     expect(result).toEqual(['Dentist (Work)', 'Standup (Team)', 'Team Lunch (Team)']);
+  });
+});
+
+describe('text rules from the settings', () => {
+  // Thursday's design review, booked in two rooms of the Stockholm office
+  const REVIEW = feedOf({ title: 'Canceled: Design Review', start: '20261105T170000Z', end: '20261105T180000Z', more: ['LOCATION:Stockholm HQ - Apollo; Stockholm HQ - Zeus'] });
+  const OFFICE = { field: 'location', match: 'word', text: 'Stockholm HQ -', action: 'remove' };
+  const CANCELED = { field: 'title', match: 'starts', text: 'Canceled:', action: 'remove' };
+
+  /** The request this exists for. A watchface with room for one line shows the office and never the room. */
+  test('serves the location with the office cut off every room', async () => {
+    const phone = phoneWith({ PHONE_CALENDARS: false, FEED1_ON: true, FEED1_NAME: 'Team', TEXT_RULES: JSON.stringify([OFFICE]) });
+
+    const answers = await run(phone, TEAM_LINK, NOW_MS, REVIEW);
+    const result = (answers[0] as { instances: SourceInstance[] }).instances.map((instance) => instance.properties?.location?.longText?.text);
+
+    expect(result).toEqual(['Apollo; Zeus']);
+  });
+
+  /** The id is made from the title as sent, so editing a rule must not hand the event a new id and a second pin. */
+  test('keeps the id an event had before a rule changed its title', async () => {
+    const before = await run(phoneWith({ PHONE_CALENDARS: false, FEED1_ON: true, FEED1_NAME: 'Team' }), TEAM_LINK, NOW_MS, REVIEW);
+    const after = await run(phoneWith({ PHONE_CALENDARS: false, FEED1_ON: true, FEED1_NAME: 'Team', TEXT_RULES: JSON.stringify([CANCELED]) }), TEAM_LINK, NOW_MS, REVIEW);
+
+    const [first, second] = [before, after].map((answers) => (answers[0] as { instances: SourceInstance[] }).instances[0]);
+    const result = [second.instanceId === first.instanceId, first.properties?.name?.longText?.text, second.properties?.name?.longText?.text];
+
+    expect(result).toEqual([true, 'Canceled: Design Review', 'Design Review']);
+  });
+
+  /** A pin the plugin makes for an iCal event shows on the timeline, so it has to read the same as the watchface. */
+  test('pins the event with the text the rules leave', async () => {
+    const phone = phoneWith({ PHONE_CALENDARS: false, FEED1_ON: true, FEED1_NAME: 'Team', TIMELINE_PINS: true, TEXT_RULES: JSON.stringify([OFFICE, CANCELED]) });
+
+    await run(phone, TEAM_LINK, NOW_MS, REVIEW);
+    const result = [...phone.pins.values()].map((pin) => [pin.layout.title, pin.layout.locationName]);
+
+    expect(result).toEqual([['Design Review', 'Apollo; Zeus']]);
   });
 });
 

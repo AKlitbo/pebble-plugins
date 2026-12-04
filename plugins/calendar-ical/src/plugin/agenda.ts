@@ -13,8 +13,8 @@
  * source. Hide Declined Events, Hide Tentative Events, and Hide Free Events drop the events a feed marks
  * that way. The phone's events carry no marks, since the built-in sends none, so a phone event a feed
  * also holds takes the feed's marks. Hide Free Events leaves all-day events alone, since holiday feeds
- * mark every holiday free. Hide Events Titled drops an event from any source whose title matches one of
- * the wearer's keywords.
+ * mark every holiday free. A Text Rules hide rule drops an event from any source whose title or location
+ * it matches.
  */
 
 import type { CalendarEvent } from '../../paf/ts/calendar/ical';
@@ -48,8 +48,8 @@ export interface AgendaFilters {
   hideTentative?: boolean;
   /** Whether timed events marked free leave the agenda. */
   hideFree?: boolean;
-  /** Says whether a title is one Hide Events Titled leaves out, prepared once a run with `keywordMatcher`. None when left out. */
-  hidesTitle?: (title: string) => boolean;
+  /** Says whether a text rule hides an event, prepared once a run with `textRules`. None when left out. */
+  hidesEvent?: (event: CalendarEvent) => boolean;
 }
 
 /** A day in seconds, the shortest an event runs for Hide Events in Progress to leave it alone. */
@@ -80,7 +80,7 @@ function passesFilters(event: CalendarEvent, nowSeconds: number, filters: Agenda
     return false;
   }
 
-  if (filters.hidesTitle && filters.hidesTitle(event.title)) {
+  if (filters.hidesEvent && filters.hidesEvent(event)) {
     return false;
   }
 

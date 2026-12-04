@@ -1,7 +1,8 @@
 /**
  * Calendar Enhanced + iCal's settings page. The framework builds it into the pbw's config.html,
  * loads the saved settings from the plugin when it opens, and hands them back on Save. Its page code
- * asks the plugin for each feed's status and shows it under the feed.
+ * asks the plugin for each feed's status and shows it under the feed, lists the phone's calendars, and
+ * lists the text rules.
  */
 
 import type { ClayConfigItem } from '../../paf/ts/clay/types';
@@ -10,12 +11,15 @@ import { subheading } from '../../paf/ts/pkjs/config-rows';
 import { combineCustomFns } from '../../paf/ts/clay/custom-fn';
 import hiddenStore from '../../paf/ts/clay/hidden-store-component';
 import { HOLIDAY_CALENDARS, automaticNames } from '../holidays';
-import { CALENDARS_MESSAGE, DEFAULTS, FEED_SOURCES, HIDE_STARTED_CHOICES, LOOK_AHEAD_DAYS, PIN_REMINDER_CHOICES, REFRESH_MINUTES, STATUS_MESSAGE, TIME_LABEL_CHOICES } from '../settings';
+import { MOST_RULES, RULE_TEXT_MAX } from '../rules';
+import { CALENDARS_MESSAGE, DEFAULTS, FEED_SOURCES, HIDE_STARTED_CHOICES, LOOK_AHEAD_DAYS, PIN_REMINDER_CHOICES, REFRESH_MINUTES, RULES_MESSAGE, STATUS_MESSAGE, TIME_LABEL_CHOICES } from '../settings';
 import type { FeedSource } from '../settings';
 import holidaysPage from './holidays-page';
 import type { HolidaysOptions } from './holidays-page';
 import calendarsPage from './calendars-page';
 import type { CalendarsOptions } from './calendars-page';
+import rulesPage from './rules-page';
+import type { RulesOptions } from './rules-page';
 import statusPage from './status-page';
 import type { StatusOptions } from './status-page';
 
@@ -31,6 +35,19 @@ const TIME_LABEL_NAMES: Record<(typeof TIME_LABEL_CHOICES)[number], string> = { 
 
 /** What the calendar list row hands the page code. */
 const CALENDARS_OPTIONS: CalendarsOptions = { calendarsMessage: CALENDARS_MESSAGE, storeKey: 'HIDDEN_CALENDARS' };
+
+/** What the text rules row hands the page code, with each picker's choices in the order shown. */
+const RULES_OPTIONS: RulesOptions = {
+  rulesMessage: RULES_MESSAGE,
+  storeKey: 'TEXT_RULES',
+  oldKey: 'HIDE_TITLED',
+  addId: 'cei-rules-add',
+  most: MOST_RULES,
+  textMax: RULE_TEXT_MAX,
+  fields: [{ value: 'title', label: 'Title' }, { value: 'location', label: 'Location' }],
+  matches: [{ value: 'word', label: 'Has the Word' }, { value: 'starts', label: 'Starts With' }, { value: 'exact', label: 'Is Exactly' }],
+  actions: [{ value: 'hide', label: 'Hide the Event' }, { value: 'remove', label: 'Remove the Text' }],
+};
 
 /** Each country's holiday name, by the value its Country choice saves. */
 function holidayNames(): Record<string, string> {
@@ -184,14 +201,6 @@ export const clayConfig: ClayConfigItem[] = [
         description: 'Turn off to hide birthdays, holidays, and other all-day events.',
         defaultValue: DEFAULTS.ALL_DAY_EVENTS,
       },
-      {
-        type: 'input',
-        messageKey: 'HIDE_TITLED',
-        label: 'Hide Events Titled',
-        description: 'Hides events with any of these words in the title, separated by commas, such as Lunch, Focus Time.',
-        defaultValue: DEFAULTS.HIDE_TITLED,
-        attributes: { type: 'text', autocapitalize: 'off', placeholder: 'Lunch, Focus Time' },
-      },
       // the built-in Calendar plugin reads whether the wearer is going from the phone but sends none of it
       subheading('iCal Links Only'),
       { type: 'text', defaultValue: "The Pebble app doesn't share these for phone calendars." },
@@ -226,6 +235,23 @@ export const clayConfig: ClayConfigItem[] = [
         description: 'Hides timed events that show you as free, like holds. All-day events stay, since holiday calendars mark every holiday as free.',
         defaultValue: DEFAULTS.HIDE_FREE,
       },
+    ],
+  },
+  {
+    type: 'section',
+    items: [
+      { type: 'heading', defaultValue: 'Text Rules' },
+      // the page code fills this row with the rules once the plugin answers
+      {
+        type: 'text',
+        id: 'cei-rules',
+        defaultValue: "Hide an event, or remove text from its title or location. Has the Word matches from the start of a word, so Lunch finds Team Lunch but not Brunch. Timeline pins the Pebble app makes for your phone's calendars keep their own text.",
+        moduleOptions: RULES_OPTIONS,
+      },
+      { type: 'button', id: 'cei-rules-add', defaultValue: 'Add a Rule' },
+      { type: 'hiddenStore', messageKey: 'TEXT_RULES', storeClass: 'cei-text-rules', defaultValue: DEFAULTS.TEXT_RULES },
+      // the words saved before the rules existed, carried through each save until the page writes a list
+      { type: 'hiddenStore', messageKey: 'HIDE_TITLED', storeClass: 'cei-hide-titled', defaultValue: DEFAULTS.HIDE_TITLED },
     ],
   },
   {
@@ -267,12 +293,13 @@ export const clayConfig: ClayConfigItem[] = [
   { type: 'submit', defaultValue: 'Save' },
 ];
 
-/** The framework's hidden store, which carries the switched off calendars through a save. */
+/** The framework's hidden store, which carries the switched off calendars and the text rules through a save. */
 export const components = [hiddenStore];
 
-/** The page code, which shows each feed's status under it and lists the phone's calendars. */
+/** The page code, which shows each feed's status under it, lists the phone's calendars, and lists the text rules. */
 export const customClay = combineCustomFns([
   { code: statusPage, label: 'the feed statuses' },
   { code: calendarsPage, label: 'the phone calendar list' },
+  { code: rulesPage, label: 'the text rules' },
   { code: holidaysPage, label: 'the holiday feed names' },
 ]);

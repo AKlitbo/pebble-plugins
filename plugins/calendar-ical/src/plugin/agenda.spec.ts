@@ -20,7 +20,7 @@
  * A shared event has to name every source that holds it and carry a feed's marks onto the phone's copy
  * without changing the phone's own event. Its id must never carry the title.
  *
- * Hide Events Titled has to reach every source and come before the cap like the other filters.
+ * The text rules' hiding has to reach every source and come before the cap like the other filters.
  *
  * The usual now is Wednesday 4 November 2026 at 12:00 in Toronto. The window runs to the end of
  * Tuesday 10 November there.
@@ -28,7 +28,7 @@
 
 import { describe, test, expect } from 'vitest';
 import type { CalendarEvent } from '../../paf/ts/calendar/ical';
-import { keywordMatcher } from '../../paf/ts/calendar/keywords';
+import { textRules } from '../rules';
 import { MAX_EVENTS, mergeAgenda, nextChange } from './agenda';
 import type { AgendaFilters } from './agenda';
 
@@ -401,10 +401,10 @@ describe('the ids', () => {
   });
 });
 
-describe('Hide Events Titled', () => {
-  /** The words have to reach the phone's events and the feeds' alike, or a phone's Lunch blocks still crowd out the next meeting. */
+describe('text rules that hide', () => {
+  /** The rules have to reach the phone's events and the feeds' alike, or a phone's Lunch blocks still crowd out the next meeting. */
   test("drops the phone's and the feeds' events whose titles match, and keeps the rest", () => {
-    const result = filtered([event('Team Lunch', 1), event('Dentist', 2)], [event('Canceled: Standup', 3), event('Brunch', 4)], { hidesTitle: keywordMatcher('Lunch, Canceled:') });
+    const result = filtered([event('Team Lunch', 1), event('Dentist', 2)], [event('Canceled: Standup', 3), event('Brunch', 4)], { hidesEvent: textRules([{ field: 'title', match: 'word', text: 'Lunch', action: 'hide' }, { field: 'title', match: 'starts', text: 'Canceled:', action: 'hide' }]).hides });
 
     expect(result).toEqual(['Dentist', 'Brunch']);
   });
@@ -414,7 +414,7 @@ describe('Hide Events Titled', () => {
     const lunches = Array.from({ length: 5 }, (_, index) => event(`Lunch ${index}`, index + 1));
     const upcoming = Array.from({ length: MAX_EVENTS }, (_, index) => event(`Event ${index}`, index + 10));
 
-    const result = filtered([], [...lunches, ...upcoming], { hidesTitle: keywordMatcher('lunch') });
+    const result = filtered([], [...lunches, ...upcoming], { hidesEvent: textRules([{ field: 'title', match: 'word', text: 'lunch', action: 'hide' }]).hides });
 
     expect([result.length, result[0]]).toEqual([MAX_EVENTS, 'Event 0']);
   });

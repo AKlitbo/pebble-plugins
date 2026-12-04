@@ -14,7 +14,6 @@
  * never keeps an event that has gone for the rest of the gap.
  */
 
-import { keywordMatcher } from '../../paf/ts/calendar/keywords';
 import { readSettings } from '../../paf/ts/plugin-app/settings';
 import type { SettingsStorage } from '../../paf/ts/plugin-app/settings';
 import { eventInstance } from '../../paf/ts/plugin-app/calendar';
@@ -27,7 +26,10 @@ import type { PhoneOffset } from '../../paf/ts/pkjs/phone-clock';
 import type { SourceInstance } from '../../paf/ts/plugin-sources/types';
 import { holidayCalendar, holidayLink, isAutomaticName } from '../holidays';
 import { DEFAULTS, SETTINGS_OPTIONS, emailAddresses, feedSourceOf, hiddenCalendars, hideStartedMinutes, lookAheadDays, pinReminderMinutes, switchOn, timeLabelStyle } from '../settings';
+import { savedRules, textRules } from '../rules';
+import type { EventText } from '../rules';
 import { MAX_EVENTS, mergeAgenda, nextChange } from './agenda';
+import type { AgendaEntry } from './agenda';
 import { feedEvents } from './feeds';
 import type { Feed, FeedStorage, FetchText } from './feeds';
 import { phoneEvents, refusePhoneCopy } from './phone';
@@ -140,6 +142,14 @@ async function labelsFor(style: 'builtIn' | 'short', pebble: PluginPebble, nowSe
 }
 
 /**
+ * The agenda with the text rules' removals made. It runs after the merge, since the duplicate check and
+ * the ids read the title as sent, so editing a rule never gives an event a new id or a second pin.
+ */
+function stripped(agenda: AgendaEntry[], strip: (event: EventText) => EventText): AgendaEntry[] {
+  return agenda.map((entry) => ({ ...entry, event: { ...entry.event, ...strip(entry.event) } }));
+}
+
+/**
  * The agenda as `calendar/event` instances, and how long they are good for.
  *
  * @param context Where the run reads from.
@@ -171,25 +181,26 @@ export async function agendaAnswer(context: ServeContext, nowMs: number, limit =
     labelsFor(timeLabelStyle(settings.TIME_LABELS), pebble, nowSeconds),
   ]);
 
+  const rules = textRules(savedRules(settings));
   const filters = {
     hideStartedAfter,
     allDay: switchOn(settings, 'ALL_DAY_EVENTS'),
     hideDeclined: switchOn(settings, 'HIDE_DECLINED'),
     hideTentative: switchOn(settings, 'HIDE_TENTATIVE'),
     hideFree: switchOn(settings, 'HIDE_FREE'),
-    hidesTitle: keywordMatcher(typeof settings.HIDE_TITLED === 'string' ? settings.HIDE_TITLED : ''),
+    hidesEvent: rules.hides,
   };
   // a phone calendar switched off goes before the merge, so a feed holding the same event still shows it
   const hidden = new Set(hiddenCalendars(settings.HIDDEN_CALENDARS));
   const shownPhone = phone.filter((event) => !event.calendar || !hidden.has(event.calendar));
   // the ids are given in order, so the reader's share keeps the same ids as the whole
   const whole = mergeAgenda(shownPhone, [{ source: 'feed1', events: feed1 }, { source: 'feed2', events: feed2 }], nowSeconds, { days, offsetAt }, filters, SOURCE_LIMIT_MAX);
-  const agenda = whole.slice(0, limit);
+  const agenda = stripped(whole.slice(0, limit), rules.strip);
 
   // the pins follow their own agenda. it has every phone event, hidden calendars included, so a feed event
   // the phone also holds is never pinned beside the Pebble app's own pin, and no Hide Events in Progress,
   // so a meeting keeps its pin while it runs
-  const pinAgenda = mergeAgenda(phone, [{ source: 'feed1', events: feed1 }, { source: 'feed2', events: feed2 }], nowSeconds, { days, offsetAt }, { ...filters, hideStartedAfter: null }, SOURCE_LIMIT_MAX);
+  const pinAgenda = stripped(mergeAgenda(phone, [{ source: 'feed1', events: feed1 }, { source: 'feed2', events: feed2 }], nowSeconds, { days, offsetAt }, { ...filters, hideStartedAfter: null }, SOURCE_LIMIT_MAX), rules.strip);
 
   await syncPins(pebble, storage, pinAgenda, { on: switchOn(settings, 'TIMELINE_PINS'), reminderMinutes: pinReminderMinutes(settings.PIN_REMINDER), nowMs });
 

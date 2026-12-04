@@ -4,6 +4,14 @@ All notable changes to Calendar Enhanced + iCal are recorded here, following [Ke
 
 ## [Unreleased]
 
+### Added
+
+- Added Text Rules, which hide an event or remove text from its title or location, such as the office name in front of every meeting room.
+
+### Changed
+
+- Replaced Hide Events Titled with Text Rules. Your words keep working and become rules the next time you save the settings.
+
 ## [1.3.2] - 2026-12-03
 
 ### Fixed

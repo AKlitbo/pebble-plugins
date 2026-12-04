@@ -9,7 +9,9 @@
  * them in the phone's encrypted storage. The refresh is how many minutes a feed is kept before it is
  * fetched again. The look ahead is how many days the agenda holds, today counted. The rest are the
  * agenda's filters, how long after its start a timed event leaves it, whether all-day events show,
- * whether the feeds' declined, tentative, and free events show, and which titles stay off. The email addresses are how a
+ * and whether the feeds' declined, tentative, and free events show. The text rules hide events or remove text
+ * from them by their titles and locations, and rules.ts reads them. Hide Events Titled is the comma list of
+ * words saved before the rules existed, read as rules until the page saves a list. The email addresses are how a
  * feed's guest list says which guest is the wearer. The time labels are how each event's start and end
  * read as text. The pins are whether the feeds' events go on the timeline, and how long before a
  * pinned event starts its reminder shows.
@@ -43,6 +45,7 @@ export const DEFAULTS = {
   HIDE_TENTATIVE: false,
   HIDE_FREE: false,
   HIDE_TITLED: '',
+  TEXT_RULES: '',
   TIME_LABELS: 'builtIn',
   TIMELINE_PINS: false,
   PIN_REMINDER: '15',
@@ -119,6 +122,9 @@ export const STATUS_MESSAGE = 'calendar-ical-status';
 
 /** The message the settings page sends to ask for the phone's calendars. */
 export const CALENDARS_MESSAGE = 'calendar-ical-calendars';
+
+/** The message the settings page sends to ask for the text rules, read from the saved settings. */
+export const RULES_MESSAGE = 'calendar-ical-rules';
 
 /**
  * The names of the phone's calendars the wearer switched off, from the saved Hidden Calendars.

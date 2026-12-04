@@ -11,7 +11,7 @@ import { describe, test, expect } from 'vitest';
 import type { PluginPebble, SourceRequest } from '../../paf/ts/plugin-app/runtime';
 import { SAVE_MESSAGE, SETTINGS_KEY } from '../../paf/ts/plugin-app/settings';
 import type { SourceEnvelope } from '../../paf/ts/plugin-sources/types';
-import { CALENDARS_MESSAGE } from '../settings';
+import { CALENDARS_MESSAGE, RULES_MESSAGE } from '../settings';
 import { mergeAgenda } from './agenda';
 import { handlePage } from './page-bridge';
 import { syncPins } from './pins';
@@ -85,6 +85,22 @@ describe('the calendars ask', () => {
     const result = [await ask({ type: CALENDARS_MESSAGE }), read.length];
 
     expect(result).toEqual([{ calendars: [], hidden: ['Family'] }, 0]);
+  });
+});
+
+describe('the text rules ask', () => {
+  /** The page opens on Hide Events Titled's words as rules, so a wearer who saves keeps the filter they had. */
+  test('answers with Hide Events Titled as rules while no list is saved, with the keystore locked', async () => {
+    const { ask } = bridgeWith({ HIDE_TITLED: 'Lunch, Focus Time' }, true);
+
+    const result = await ask({ type: RULES_MESSAGE });
+
+    expect(result).toEqual({
+      rules: [
+        { field: 'title', match: 'word', text: 'Lunch', action: 'hide' },
+        { field: 'title', match: 'word', text: 'Focus Time', action: 'hide' },
+      ],
+    });
   });
 });
 

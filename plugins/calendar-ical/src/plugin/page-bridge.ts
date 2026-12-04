@@ -4,14 +4,17 @@
  * The framework's `handleSettings` loads and saves the settings. Its message hook also answers the
  * page's ask for each feed's status, which the page shows under the feed. A status is only ever when
  * the feed was fetched, how many events it gave, and the kind of its last failure, never the link. It
- * also answers the page's ask for the phone's calendars, with the ones the saved settings switch off.
+ * also answers the page's ask for the phone's calendars, with the ones the saved settings switch off,
+ * and its ask for the text rules, which reads Hide Events Titled as rules while no list is saved.
  * A save that turns Pin iCal Events to the Timeline off deletes the pins there and then.
  */
 
 import { handleSettings, readSettings } from '../../paf/ts/plugin-app/settings';
 import type { SettingsStorage } from '../../paf/ts/plugin-app/settings';
 import type { PluginPebble } from '../../paf/ts/plugin-app/runtime';
-import { CALENDARS_MESSAGE, SETTINGS_OPTIONS, STATUS_MESSAGE, hiddenCalendars, switchOn } from '../settings';
+import { savedRules } from '../rules';
+import type { TextRule } from '../rules';
+import { CALENDARS_MESSAGE, RULES_MESSAGE, SETTINGS_OPTIONS, STATUS_MESSAGE, hiddenCalendars, switchOn } from '../settings';
 import { feedStatus } from './feeds';
 import type { FeedStatus, FeedStorage } from './feeds';
 import { phoneCalendarNames } from './phone';
@@ -59,8 +62,24 @@ export async function phoneCalendars(pebble: PluginPebble, storage: SettingsStor
 }
 
 /**
+ * The text rules for the page's list, read from the same saved settings the page loads. The page code
+ * runs as text and cannot read them itself, and settings saved before the list existed carry Hide
+ * Events Titled, which only rules.ts turns into rules.
+ *
+ * @param pebble The plugin runtime's `Pebble`.
+ * @param storage Where the settings are kept, normally `localStorage`.
+ * @return The rules, in the order saved.
+ */
+export async function textRuleList(pebble: PluginPebble, storage: SettingsStorage): Promise<{ rules: TextRule[] }> {
+  // the secret keys play no part in the rules, so they are left unread, which keeps the ask working while the keystore is locked
+  const settings = await readSettings({ defaults: SETTINGS_OPTIONS.defaults }, pebble, storage);
+
+  return { rules: savedRules(settings) };
+}
+
+/**
  * Answers the settings page: the framework's load and save, and the page's asks for the feeds'
- * statuses and the phone's calendars.
+ * statuses, the phone's calendars, and the text rules.
  *
  * @param pebble The plugin runtime's `Pebble`.
  * @param storage Where the settings, the copies, the statuses, and the phone's read are kept, normally `localStorage`.
@@ -74,6 +93,8 @@ export function handlePage(pebble: PluginPebble, storage: SettingsStorage & Feed
         respond(await feedStatuses(pebble, storage));
       } else if (type === CALENDARS_MESSAGE) {
         respond(await phoneCalendars(pebble, storage, clock()));
+      } else if (type === RULES_MESSAGE) {
+        respond(await textRuleList(pebble, storage));
       }
     },
     // turning the pins off takes them off the timeline straight away, since no run may come while nothing reads the calendar

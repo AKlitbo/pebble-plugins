@@ -36,10 +36,10 @@ describe('the settings page', () => {
   });
 
   /** A part left out of the page code never runs, so its rows sit on the page doing nothing. */
-  test('runs the calendar list and the holiday names in its page code', () => {
+  test('runs the calendar list, the text rules, and the holiday names in its page code', () => {
     const result = String(customClay);
 
-    expect([result.includes('cei-calendars'), result.includes('automatic')]).toEqual([true, true]);
+    expect([result.includes('cei-calendars'), result.includes('cei-rules'), result.includes('automatic')]).toEqual([true, true, true]);
   });
 
   /** A feed link out of the secret list lands in plain storage, and a private link works like a password. */
