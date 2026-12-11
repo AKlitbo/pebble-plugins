@@ -72,7 +72,7 @@ Both carry the same properties. The first five are Pebble's, in Pebble's text, a
 | `currency` | The currency code, such as `USD` or `GBp` for pence. |
 | `updated` | When the quote is from, with its time on the phone's clock. |
 | `source` | The provider it came from. |
-| `market` | New York's market state, `open`, `postclose`, or `closed`. |
+| `market` | New York's market state, `open`, `postclose`, or `closed`, with NYSE's holidays and 13:00 early closes. |
 | `status` | A word such as `NO ACCESS` or `RATE LIMIT`, on a ticker with no price. |
 
 ## How It Works
@@ -137,7 +137,7 @@ Crypto adds 8 Yahoo calls a round under the three keyed providers. A ticker that
 
 ## Building
 
-The unit pins [Pebble App Framework](https://github.com/AKlitbo/pebble-app-framework) 7.1.1 in its `paf.config.json`, and needs `paf 2.2.0` or later.
+The unit pins [Pebble App Framework](https://github.com/AKlitbo/pebble-app-framework) 7.5.0 in its `paf.config.json`, and needs `paf 2.2.0` or later.
 
 ```sh
 paf sync

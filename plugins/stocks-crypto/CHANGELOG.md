@@ -2,6 +2,12 @@
 
 All notable changes to Stocks + Crypto are recorded here, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Fixed a free Twelve Data or Alpha Vantage key spending calls on US market holidays, and the market reading open on them.
+
 ## [1.0.1] - 2026-11-12
 
 ### Fixed
