@@ -12,7 +12,7 @@ import { CALLOUT_BADGE, CALLOUT_BOX } from '../../paf/ts/clay/callout-style';
 import type { ClayConfigItem } from '../../paf/ts/clay/types';
 import { ALPHAVANTAGE_TICKERS, MOST_TICKERS } from '../limits';
 import { DEFAULTS, PROVIDERS, REFRESH_MINUTES } from '../settings';
-import { ADD_MESSAGE, DEFAULT_WATCHLIST, NAMES_MESSAGE } from '../watchlist';
+import { ADD_MESSAGE, DEFAULT_WATCHLIST, LABEL_MAX, NAMES_MESSAGE } from '../watchlist';
 import watchlistPage from './watchlist-page';
 import type { WatchlistOptions } from './watchlist-page';
 
@@ -43,6 +43,7 @@ const WATCHLIST_OPTIONS: WatchlistOptions = {
   addMessage: ADD_MESSAGE,
   namesMessage: NAMES_MESSAGE,
   perKind: MOST_TICKERS,
+  labelMax: LABEL_MAX,
   calloutBox: CALLOUT_BOX,
   calloutBadge: CALLOUT_BADGE,
 };
@@ -76,6 +77,17 @@ export const clayConfig: ClayConfigItem[] = [
       { type: 'heading', defaultValue: 'Watchlist' },
       { type: 'text', id: 'sc-watchlist', defaultValue: '', moduleOptions: WATCHLIST_OPTIONS },
       { type: 'input', messageKey: 'WATCHLIST', label: 'Watchlist', defaultValue: DEFAULTS.WATCHLIST },
+      {
+        type: 'select',
+        messageKey: 'LABELS',
+        label: 'Labels Replace',
+        defaultValue: DEFAULTS.LABELS,
+        options: [
+          { label: 'The Ticker', value: 'ticker' },
+          { label: 'The Full Name', value: 'name' },
+        ],
+      },
+      { type: 'text', defaultValue: 'Your watch shows a label in place of the ticker or the full name. Most watchfaces show only the ticker, so a label that replaces the full name may not appear.' },
     ],
   },
   {

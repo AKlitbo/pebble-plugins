@@ -6,6 +6,9 @@
  * priced by Yahoo. `finance/stock` serves the whole list in its order, so the wearer decides what a
  * face showing only the first few tickers shows. `finance/crypto` serves the crypto entries in theirs.
  *
+ * An entry can carry a label the wearer gave it, such as SPX for ^GSPC, which faces show in place of
+ * the ticker or the full name.
+ *
  * The list holds at most 8 stocks and 8 crypto tickers. A list saved before the watchlist existed was
  * two comma lists, `TICKERS` and `CRYPTO_TICKERS`, and reads as one list with the stocks first.
  */
@@ -19,6 +22,9 @@ export const ADD_MESSAGE = 'stocks-crypto-add';
 /** The message the settings page sends the plugin for the names of the tickers already priced. */
 export const NAMES_MESSAGE = 'stocks-crypto-names';
 
+/** The longest label, the same as the longest ticker. */
+export const LABEL_MAX = 15;
+
 /** Who prices an entry: the wearer's provider for a stock, Yahoo for crypto. */
 export type Kind = 'stock' | 'crypto';
 
@@ -26,6 +32,39 @@ export type Kind = 'stock' | 'crypto';
 export interface WatchEntry {
   ticker: string;
   kind: Kind;
+  /** The wearer's own name for it, left out when there is none. */
+  label?: string;
+}
+
+/**
+ * Puts a label in the agreed form: control characters dropped, runs of spaces made one, trimmed, and
+ * cut to `LABEL_MAX` characters.
+ *
+ * @param raw The label as typed or saved.
+ * @return The label, or an empty string for none.
+ */
+export function cleanLabel(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+
+  // eslint-disable-next-line no-control-regex
+  const label = raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+
+  // cut by character rather than by UTF-16 unit, so an emoji is never split in half
+  return Array.from(label).slice(0, LABEL_MAX).join('').trim();
+}
+
+/** An entry with only the fields it has, so one with no label saves no extra field. */
+function entryOf(ticker: string, kind: Kind, label: unknown): WatchEntry {
+  const entry: WatchEntry = { ticker, kind };
+  const named = cleanLabel(label);
+
+  if (named) {
+    entry.label = named;
+  }
+
+  return entry;
 }
 
 /** The list a wearer starts with, the S&P 500 as Pebble's own Stocks plugin starts with. */
@@ -45,7 +84,7 @@ function cleaned(entries: WatchEntry[]): WatchEntry[] {
 
     if (STOCK_SYMBOL_RE.test(ticker) && !seen.has(ticker) && count < MOST_TICKERS) {
       seen.add(ticker);
-      kept.push({ ticker, kind: entry.kind });
+      kept.push(entryOf(ticker, entry.kind, entry.label));
     }
   }
 
@@ -111,7 +150,7 @@ export function watchlistOf(settings: Record<string, unknown>): WatchEntry[] {
  * @return Its JSON text.
  */
 export function serializeWatchlist(entries: WatchEntry[]): string {
-  return JSON.stringify(entries.map((entry) => ({ ticker: entry.ticker, kind: entry.kind })));
+  return JSON.stringify(entries.map((entry) => entryOf(entry.ticker, entry.kind, entry.label)));
 }
 
 /** What adding a ticker gives back: the longer list, or the reason it was turned away. */

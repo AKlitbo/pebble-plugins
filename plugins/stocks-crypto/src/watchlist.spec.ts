@@ -9,7 +9,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import { addToWatchlist, DEFAULT_WATCHLIST, parseWatchlist, serializeWatchlist, watchlistOf } from './watchlist';
+import { addToWatchlist, cleanLabel, DEFAULT_WATCHLIST, parseWatchlist, serializeWatchlist, watchlistOf } from './watchlist';
 import type { WatchEntry } from './watchlist';
 
 /** A list of one kind of ticker, named T1, T2, and so on. */
@@ -94,5 +94,28 @@ describe('addToWatchlist', () => {
     const result = addToWatchlist([], 'AAPL MSFT', 'stock').error;
 
     expect(result).toBe('AAPL MSFT is not a ticker. Use letters, digits, and . ^ = / : _ -, up to 15.');
+  });
+});
+
+describe('labels', () => {
+  /** A label goes out in place of the ticker, so a stray newline or a run of spaces would show on the watch. */
+  test.each([
+    ['  S&P\n  500 ', 'S&P 500'],
+    ['A label far too long to fit', 'A label far too'],
+    ['Fourteen chars😀😀', 'Fourteen chars😀'],
+    [42, ''],
+  ])('cleans the label %j to %j', (raw, label) => {
+    const result = cleanLabel(raw);
+
+    expect(result).toBe(label);
+  });
+
+  /** The page saves the list and the plugin reads it back, so a label has to survive the trip, and an empty one leaves nothing behind. */
+  test('keeps a label through a save and a read', () => {
+    const saved = serializeWatchlist([{ ticker: '^GSPC', kind: 'stock', label: 'SPX' }, { ticker: 'AAPL', kind: 'stock', label: '  ' }]);
+
+    const result = parseWatchlist(saved);
+
+    expect(result).toEqual([{ ticker: '^GSPC', kind: 'stock', label: 'SPX' }, { ticker: 'AAPL', kind: 'stock' }]);
   });
 });

@@ -9,6 +9,9 @@
  *
  * Each ticker's `market` is its own market's state, where its quote names the market.
  *
+ * A ticker the wearer labelled goes out with its label in place of the ticker or the full name, as the
+ * settings say.
+ *
  * Most runs answer from the copy of the last prices. Once the copy reaches the Refresh Interval, a run
  * fetches the stock tickers from the wearer's provider and the crypto tickers from Yahoo, side by side,
  * and keeps the result as the new copy. Each provider keeps to its own gates, so a run whose provider
@@ -30,8 +33,8 @@ import stockUtil from '../../paf/ts/stock/util';
 import type { RequestFn, StockOpts, StockQuote } from '../../paf/ts/stock/util';
 import { limitsFor } from '../limits';
 import type { ProviderId, ProviderLimits } from '../limits';
-import { DEFAULTS, SETTINGS_OPTIONS, YAHOO, providerOf } from '../settings';
-import type { Provider } from '../settings';
+import { DEFAULTS, SETTINGS_OPTIONS, YAHOO, labelPlaceOf, providerOf } from '../settings';
+import type { LabelPlace, Provider } from '../settings';
 import { fingerprint, isFresh, readCopy, saveCopy } from './copies';
 import type { Copy, Entry } from './copies';
 import { afterRound, gateFor, loadGate, pickTickers, saveGate } from './gates';
@@ -335,9 +338,9 @@ async function priceWith(context: ServeContext, provider: Provider, key: string,
 }
 
 /**
- * A fingerprint of the saved settings, with the watchlist in ticker order, so a save has the next run
- * fetch while moving a ticker does not. A move only changes the order served, which comes from the
- * settings on every run.
+ * A fingerprint of the saved settings, with the watchlist in ticker order and without its labels, so a
+ * save has the next run fetch while moving or labelling a ticker does not. A move only changes the
+ * order served, and a label only the text served, both of which come from the settings on every run.
  */
 function settingsPrint(storage: Pick<Storage, 'getItem'>): string {
   const text = storage.getItem(SETTINGS_KEY) || '';
@@ -347,7 +350,10 @@ function settingsPrint(storage: Pick<Storage, 'getItem'>): string {
     const watchlist = settings && typeof settings === 'object' && !Array.isArray(settings) ? parseWatchlist(settings.WATCHLIST) : null;
 
     if (watchlist) {
-      settings.WATCHLIST = serializeWatchlist(watchlist.slice().sort((one, other) => (one.ticker < other.ticker ? -1 : 1)));
+      const unlabelled = watchlist.map((entry) => ({ ...entry, label: undefined }));
+
+      settings.WATCHLIST = serializeWatchlist(unlabelled.sort((one, other) => (one.ticker < other.ticker ? -1 : 1)));
+      delete settings.LABELS;
       return fingerprint(JSON.stringify(settings));
     }
   } catch {
@@ -360,23 +366,36 @@ function settingsPrint(storage: Pick<Storage, 'getItem'>): string {
 /** The items the plugin serves, as a request names them. */
 export type Item = 'stock' | 'crypto';
 
-/** One served ticker, with its own market's state. */
-function instanceOf(entry: Entry, ticker: string, nowMs: number): SourceInstance {
-  return stockInstance(entry.quote, ticker, { source: entry.source, market: schedule.marketPhase(nowMs, entry.quote.hours) });
+/** How the settings dress the served tickers: each one's label, and where a label shows. */
+interface Dressing {
+  labels: Record<string, string>;
+  place: LabelPlace;
+}
+
+/** One served ticker, with its own market's state and the wearer's label in the place the settings pick. */
+function instanceOf(entry: Entry, ticker: string, dressing: Dressing, nowMs: number): SourceInstance {
+  const instance = stockInstance(entry.quote, ticker, { source: entry.source, market: schedule.marketPhase(nowMs, entry.quote.hours) });
+  const label = dressing.labels[ticker];
+
+  if (label) {
+    instance.properties = { ...instance.properties, [dressing.place]: { shortText: { text: label } } };
+  }
+
+  return instance;
 }
 
 /**
- * A copy's answer for one item, each ticker in the watchlist's order with its provider and its
- * market's state. The order comes from the settings rather than the copy, so moving a ticker on the
- * page shows at once and spends no call.
+ * A copy's answer for one item, each ticker in the watchlist's order with its provider, its market's
+ * state, and its label. The order and the labels come from the settings rather than the copy, so moving
+ * or labelling a ticker on the page shows at once and spends no call.
  */
-function answerOf(copy: Copy, order: string[], refreshMs: number, nowMs: number): Answer {
+function answerOf(copy: Copy, order: string[], dressing: Dressing, refreshMs: number, nowMs: number): Answer {
   const due = copy.retryAtMs > 0 ? Math.min(copy.retryAtMs, copy.roundMs + refreshMs) : copy.roundMs + refreshMs;
   const tickers = order.filter((ticker) => copy.entries[ticker]);
 
   return {
     validUntilMs: due > nowMs ? due : nowMs + refreshMs,
-    instances: tickers.map((ticker) => instanceOf(copy.entries[ticker], ticker, nowMs)),
+    instances: tickers.map((ticker) => instanceOf(copy.entries[ticker], ticker, dressing, nowMs)),
   };
 }
 
@@ -394,6 +413,14 @@ export async function stockAnswer(context: ServeContext, nowMs: number, item: It
   const provider = providerOf(settings.PROVIDER);
   const key = provider.keySetting ? String(settings[provider.keySetting] ?? '').trim().slice(0, KEY_MAX) : '';
   const watchlist = watchlistOf(settings);
+  const dressing: Dressing = { labels: {}, place: labelPlaceOf(settings.LABELS) };
+
+  watchlist.forEach((entry) => {
+    if (entry.label) {
+      dressing.labels[entry.ticker] = entry.label;
+    }
+  });
+
   const own = watchlist.filter((entry) => entry.kind === 'stock').map((entry) => entry.ticker);
   const crypto = watchlist.filter((entry) => entry.kind === 'crypto').map((entry) => entry.ticker);
   const order = item === 'crypto' ? crypto : watchlist.map((entry) => entry.ticker);
@@ -409,7 +436,7 @@ export async function stockAnswer(context: ServeContext, nowMs: number, item: It
     // the key decides whether the copy is the wearer's, so without it the copy for the same lists
     // is served as it is and nothing is fetched until the keystore opens again
     if (kept && kept.lists === lists) {
-      return answerOf(kept, order, refreshMs, nowMs);
+      return answerOf(kept, order, dressing, refreshMs, nowMs);
     }
 
     throw new Error('the API key could not be read');
@@ -429,7 +456,7 @@ export async function stockAnswer(context: ServeContext, nowMs: number, item: It
   const retry = Boolean(copy) && !changed && (copy as Copy).retryAtMs > 0 && nowMs >= (copy as Copy).retryAtMs;
 
   if (fresh && !retry) {
-    return answerOf(copy as Copy, order, refreshMs, nowMs);
+    return answerOf(copy as Copy, order, dressing, refreshMs, nowMs);
   }
 
   const tickers = { stocks: own, crypto };
@@ -471,7 +498,7 @@ export async function stockAnswer(context: ServeContext, nowMs: number, item: It
   served.forEach((ticker) => (next.entries[ticker] = entries[ticker]));
   saveCopy(context.storage, next);
 
-  return answerOf(next, order, refreshMs, nowMs);
+  return answerOf(next, order, dressing, refreshMs, nowMs);
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
  * The watchlist on Stocks + Crypto's settings page, drawn the way Pebble's own Stocks plugin draws
  * its list: an input with its Add buttons, a hint card, and one row per ticker with its name and an ×.
+ * Tapping a ticker opens a box for its label.
  *
  * The list lives in the page's hidden `WATCHLIST` row as JSON, so the framework loads and saves it with
  * the other settings. Adding a ticker asks the plugin, which checks what a ticker is, refuses one already
@@ -44,6 +45,8 @@ export interface WatchlistOptions {
   alphaVantageCap: number;
   /** The most tickers of each kind the list takes. */
   perKind: number;
+  /** The longest label. */
+  labelMax: number;
   /** The plugin's add and names messages. */
   addMessage: string;
   namesMessage: string;
@@ -67,6 +70,13 @@ export default function watchlistPage(this: ClayPage): void {
     const options = holder.config.moduleOptions;
     const bridge = (window as unknown as { Pebble?: PageBridge }).Pebble;
     const names: Record<string, string> = {};
+    // the ticker whose label box is open, and what has been typed in it so far
+    let editing = '';
+    let draft = '';
+    // true while the list is being drawn, when a box being taken out must not save and draw again
+    let drawing = false;
+    // true while a label is saved from its box, which redraws only its own row
+    let quiet = false;
 
     store.hide();
 
@@ -90,8 +100,12 @@ export default function watchlistPage(this: ClayPage): void {
       '.sc-list-box ul { list-style: none; padding: 0; margin: 0.75rem 0 0; }',
       '.sc-list-box li { padding: 0.2rem 0; border-bottom: 1px solid rgba(128,128,128,.25); display: flex; align-items: center; gap: 0.4rem; min-width: 0; }',
       '.sc-list-box .sc-move { flex: 0 0 auto; display: flex; flex-direction: column; }',
+      '.sc-list-box .sc-main { flex: 1 1 auto; min-width: 0; cursor: pointer; }',
+      '.sc-list-box .sc-top { display: flex; align-items: baseline; gap: 0.4rem; min-width: 0; }',
       '.sc-list-box .sc-symbol { flex: 0 0 auto; font-weight: 700; white-space: nowrap; }',
-      '.sc-list-box .sc-name { flex: 1 1 auto; min-width: 0; opacity: .7; font-size: 0.875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
+      '.sc-list-box .sc-name { opacity: .7; font-size: 0.875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
+      '.sc-list-box .sc-label { flex: 1 1 auto; min-width: 0; color: #ff6b00; font-size: 0.875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
+      '.sc-list-box .sc-main input { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.4rem 0.5rem; font-size: 0.9rem; border-radius: 0.4rem; border: 1px solid rgba(128,128,128,.5); background: transparent; color: inherit; }',
       '.sc-list-box .sc-tag { flex: 0 0 auto; font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 0.3rem; background: rgba(128,128,128,.25); white-space: nowrap; }',
       '.sc-list-box .sc-tag.sc-crypto { background: rgba(255,107,0,.25); }',
       '.sc-list-box li button { flex: 0 0 auto; box-sizing: border-box; min-width: 44px; width: 44px; height: 44px; margin: 0; padding: 0; background: transparent; border: 0; color: inherit; opacity: .6; font-size: 1.1rem; line-height: 44px; text-align: center; text-transform: none; letter-spacing: normal; }',
@@ -139,7 +153,7 @@ export default function watchlistPage(this: ClayPage): void {
     addRow.appendChild(input);
     buttons.appendChild(addStock);
     buttons.appendChild(addCrypto);
-    box.appendChild(make('p', 'sc-hint', 'A watchface may show only its first few tickers, so put the ones you want on your watch first.'));
+    box.appendChild(make('p', 'sc-hint', 'A watchface may show only its first few tickers, so put the ones you want on your watch first. Tap a ticker to give it a label, such as SPX for ^GSPC.'));
     box.appendChild(addRow);
     box.appendChild(buttons);
     box.appendChild(cryptoNote);
@@ -153,7 +167,7 @@ export default function watchlistPage(this: ClayPage): void {
     };
 
     // a value that does not read as a list opens on the default, as a page with nothing saved does
-    const read = (): Array<{ ticker: string; kind: string }> => {
+    const read = (): Array<{ ticker: string; kind: string; label?: string }> => {
       try {
         const saved = JSON.parse(String(store.get() || ''));
 
@@ -163,7 +177,7 @@ export default function watchlistPage(this: ClayPage): void {
       }
     };
 
-    const write = (entries: Array<{ ticker: string; kind: string }>): void => {
+    const write = (entries: Array<{ ticker: string; kind: string; label?: string }>): void => {
       store.set(JSON.stringify(entries));
     };
 
@@ -178,7 +192,78 @@ export default function watchlistPage(this: ClayPage): void {
       return tap;
     };
 
+    // the ticker, its label, and its name, or its label box while that is open. a tap or Enter opens
+    // the box in place, so the rest of the list stays as it is
+    const fillMain = (main: HTMLElement, entry: { ticker: string; kind: string; label?: string }): void => {
+      main.textContent = '';
+      main.onclick = null;
+      main.onkeydown = null;
+
+      if (editing === entry.ticker) {
+        main.removeAttribute('role');
+        main.removeAttribute('tabindex');
+        main.removeAttribute('aria-label');
+        main.appendChild(labelBox(main, entry.ticker));
+        return;
+      }
+
+      const top = make('div', 'sc-top');
+      const open = (): void => {
+        editing = entry.ticker;
+        draft = entry.label || '';
+        fillMain(main, entry);
+
+        const field = main.querySelector('input');
+
+        if (field) {
+          field.focus();
+        }
+      };
+
+      // the ticker and its label share the first line, and the provider's name has a line of its own
+      // so a long one keeps more of itself before it is cut
+      top.appendChild(make('span', 'sc-symbol', entry.ticker));
+
+      if (entry.label) {
+        top.appendChild(make('span', 'sc-label', entry.label));
+      }
+
+      main.appendChild(top);
+
+      if (names[entry.ticker]) {
+        main.appendChild(make('div', 'sc-name', names[entry.ticker]));
+      }
+
+      main.setAttribute('role', 'button');
+      main.setAttribute('tabindex', '0');
+      main.setAttribute('aria-label', 'Label ' + entry.ticker);
+      main.onclick = open;
+
+      main.onkeydown = (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          open();
+        }
+      };
+    };
+
     const draw = (): void => {
+      drawing = true;
+
+      try {
+        drawList();
+      } finally {
+        drawing = false;
+      }
+
+      const field = list.querySelector('.sc-main input') as HTMLInputElement | null;
+
+      if (field && document.activeElement !== field) {
+        field.focus();
+      }
+    };
+
+    const drawList = (): void => {
       const entries = read();
       const stocks = entries.filter((entry) => entry.kind !== 'crypto').length;
       const picked = provider ? String(provider.get()) : '';
@@ -188,10 +273,16 @@ export default function watchlistPage(this: ClayPage): void {
       entries.forEach((entry, index) => {
         const row = document.createElement('li');
         const crypto = entry.kind === 'crypto';
+        // each change reads the list as it stands, so a label saved by the tap that brought it here is kept
         const move = (by: number) => () => {
-          const moved = entries.slice();
+          const moved = read();
+          const at = moved.findIndex((other) => other.ticker === entry.ticker);
 
-          moved.splice(index + by, 0, moved.splice(index, 1)[0]);
+          if (at === -1 || at + by < 0 || at + by >= moved.length) {
+            return;
+          }
+
+          moved.splice(at + by, 0, moved.splice(at, 1)[0]);
           write(moved);
         };
 
@@ -199,14 +290,15 @@ export default function watchlistPage(this: ClayPage): void {
         // page, so the whole row lies between moving a ticker and dropping it. a disabled arrow keeps
         // its place so the rows line up
         const reorder = make('span', 'sc-move');
+        const main = make('span', 'sc-main');
 
         reorder.appendChild(button('↑', 'Move ' + entry.ticker + ' up', move(-1), index > 0));
         reorder.appendChild(button('↓', 'Move ' + entry.ticker + ' down', move(1), index < entries.length - 1));
         row.appendChild(reorder);
-        row.appendChild(make('span', 'sc-symbol', entry.ticker));
-        row.appendChild(make('span', 'sc-name', names[entry.ticker] || ''));
+        fillMain(main, entry);
+        row.appendChild(main);
         row.appendChild(make('span', crypto ? 'sc-tag sc-crypto' : 'sc-tag', crypto ? 'Crypto' : 'Stock'));
-        row.appendChild(button('×', 'Drop ' + entry.ticker, () => write(entries.filter((_other, at) => at !== index)), true));
+        row.appendChild(button('×', 'Drop ' + entry.ticker, () => write(read().filter((other) => other.ticker !== entry.ticker)), true));
         list.appendChild(row);
       });
 
@@ -214,6 +306,73 @@ export default function watchlistPage(this: ClayPage): void {
         ? 'A free Alpha Vantage key prices your first ' + options.alphaVantageCap + ' stocks. The ones after show NO ACCESS.'
         : '';
       say(entries.length ? 'Tap × to drop a ticker, and the arrows to move it.' : 'No tickers yet. Add one above.');
+    };
+
+    // the box a ticker's label is typed into, in place of its name. Enter or leaving the box keeps
+    // what was typed, and Escape puts the label back as it was. an empty box clears the label. closing
+    // redraws only this row, so a tap on another control that took the focus away still lands. the
+    // plugin cleans the label again whenever it reads the list
+    const labelBox = (main: HTMLElement, ticker: string): HTMLInputElement => {
+      const field = document.createElement('input');
+      const close = (keep: boolean): void => {
+        if (editing !== ticker || drawing) {
+          return;
+        }
+
+        editing = '';
+
+        if (keep) {
+          const label = Array.from(draft.replace(/\s+/g, ' ').trim()).slice(0, options.labelMax).join('').trim();
+
+          quiet = true;
+
+          try {
+            write(read().map((entry) => {
+              if (entry.ticker !== ticker) {
+                return entry;
+              }
+
+              const next: { ticker: string; kind: string; label?: string } = { ...entry, label: label };
+
+              if (!label) {
+                delete next.label;
+              }
+
+              return next;
+            }));
+          } finally {
+            quiet = false;
+          }
+        }
+
+        const entry = read().find((other) => other.ticker === ticker);
+
+        if (entry) {
+          fillMain(main, entry);
+        }
+      };
+
+      field.value = draft;
+      field.placeholder = 'Label for ' + ticker;
+      field.maxLength = options.labelMax;
+      field.setAttribute('aria-label', 'Label for ' + ticker);
+      field.setAttribute('enterkeyhint', 'done');
+      field.setAttribute('form', 'sc-no-form');
+      field.addEventListener('input', () => {
+        draft = field.value;
+      });
+      field.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.keyCode === 13) {
+          event.preventDefault();
+          event.stopPropagation();
+          close(true);
+        } else if (event.key === 'Escape') {
+          close(false);
+        }
+      });
+      field.addEventListener('blur', () => close(true));
+
+      return field;
     };
 
     // the tickers asked for and not answered yet. a double tap, or Enter and then Add, asks for the same
@@ -290,7 +449,11 @@ export default function watchlistPage(this: ClayPage): void {
         add('stock')();
       }
     });
-    store.on('change', draw);
+    store.on('change', () => {
+      if (!quiet) {
+        draw();
+      }
+    });
 
     if (provider) {
       provider.on('change', draw);

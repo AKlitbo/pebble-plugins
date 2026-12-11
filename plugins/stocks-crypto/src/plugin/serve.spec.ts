@@ -769,3 +769,35 @@ describe("each ticker's market", () => {
     expect(result).toBe('closed');
   });
 });
+
+describe('labels', () => {
+  /** Most faces show the ticker, so a label the wearer gave has to go out in its place unless they asked otherwise. */
+  test('serves a label in place of the ticker', async () => {
+    const phone = fakePhone({ PROVIDER: 'yahoo', WATCHLIST: JSON.stringify([{ ticker: '^GSPC', kind: 'stock', label: 'S&P 500' }]) });
+
+    const result = textsOf(await run(phone, NOON));
+
+    expect([result.ticker, result.name]).toEqual(['S&P 500', '^GSPC']);
+  });
+
+  /** Labels Replace The Full Name keeps the ticker for a face that matches on it. */
+  test('serves a label as the name when the settings say so', async () => {
+    const phone = fakePhone({ PROVIDER: 'yahoo', LABELS: 'name', WATCHLIST: JSON.stringify([{ ticker: '^GSPC', kind: 'stock', label: 'S&P 500' }]) });
+
+    const result = textsOf(await run(phone, NOON));
+
+    expect([result.ticker, result.name]).toEqual(['^GSPC', 'S&P 500']);
+  });
+
+  /** A label changes only the text served, so it is no reason to spend a call, and it has to show at once. */
+  test('serves a new label straight away with no fetch', async () => {
+    const phone = fakePhone({ PROVIDER: 'yahoo', WATCHLIST: watch('AAPL'), REFRESH: '60' });
+
+    await run(phone, NOON);
+    save(phone, { WATCHLIST: JSON.stringify([{ ticker: 'AAPL', kind: 'stock', label: 'Apple' }]), LABELS: 'ticker' });
+
+    const answer = await run(phone, NOON + 20 * MINUTE_MS);
+
+    expect([textsOf(answer).ticker, phone.calls.length]).toEqual(['Apple', 1]);
+  });
+});

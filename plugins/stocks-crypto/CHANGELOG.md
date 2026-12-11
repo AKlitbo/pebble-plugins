@@ -4,6 +4,10 @@ All notable changes to Stocks + Crypto are recorded here, following [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- Added labels, so a ticker can show on your watch as SPX rather than ^GSPC. Tap a ticker in the watchlist to give it one, and pick under Labels Replace whether it takes the place of the ticker or the full name.
+
 ### Changed
 
 - Watchfaces that show whether the market is open now get each ticker's own market from Yahoo, so a London stock reads open during London's hours and crypto reads open all weekend.

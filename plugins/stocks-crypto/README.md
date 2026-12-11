@@ -8,6 +8,7 @@ Every watchface written for Pebble's own Stocks plugin reads Stocks + Crypto wit
 
 - Yahoo with no key, or your own Finnhub, Twelve Data, or Alpha Vantage key.
 - Up to 8 stocks and 8 crypto pairs in one list, in the order you arrange them.
+- A label of your own for any ticker, such as SPX for `^GSPC`.
 - The market state for each ticker's own market, with NYSE's holidays.
 - A free key held inside its plan's limits, with a Paid Plan switch to lift them.
 - The last good quote kept for a ticker the provider could not price for a moment.
@@ -29,7 +30,8 @@ Open Stocks + Crypto's settings in the Pebble app.
 | Data Source | Where the stock prices come from: Yahoo, the default, Finnhub, Twelve Data, or Alpha Vantage. Its description on the page says what its free key allows. |
 | API Key | One per keyed provider, shown while that provider is picked. Switching provider and back keeps each key. |
 | Paid Plan | One per keyed provider, off by default. Turn it on if your key is on a paid plan, and the plugin stops holding it to the free plan's limits. |
-| Watchlist | Your tickers, one row each. Add a stock or a crypto pair, move rows up and down, and tap × to drop one. Up to 8 stocks and 8 crypto pairs. |
+| Watchlist | Your tickers, one row each. Add a stock or a crypto pair, move rows up and down, and tap × to drop one. Tap a ticker to give it a label. Up to 8 stocks and 8 crypto pairs. |
+| Labels Replace | What a label takes the place of on your watch: The Ticker, the default, which most watchfaces show, or The Full Name, which keeps the ticker as it is. |
 | Refresh Interval | How old the prices can get before the next run fetches them again, from 5 minutes to 1 hour, 5 minutes by default. It is a ceiling rather than a schedule, since the Pebble app decides when the plugin runs. |
 
 > [!IMPORTANT]
@@ -65,8 +67,8 @@ Both carry the same properties. The first five are Pebble's, in Pebble's text, a
 
 | Property | What It Holds |
 | :-- | :-- |
-| `ticker` | The ticker, such as `AAPL`. |
-| `name` | The instrument's name, or the ticker when there is none. |
+| `ticker` | The ticker, such as `AAPL`, or its label when Labels Replace is The Ticker. |
+| `name` | The instrument's name, or the ticker when there is none, or the ticker's label when Labels Replace is The Full Name. |
 | `price` | The price, such as `$187.42`, with the change percent in its long form and the number beside it. |
 | `day_change` | The day's change, such as `+$0.97`, with the number beside it. |
 | `day_change_percent` | The day's change in percent, such as `+0.52%`, with the number beside it. |
@@ -80,7 +82,7 @@ Both carry the same properties. The first five are Pebble's, in Pebble's text, a
 
 The plugin has no timers. The Pebble app runs it about every five minutes for each face reading it, after every save, and whenever a face starts reading. Each run starts cold, so everything below lives in `localStorage`.
 
-* **The Copy.** Most runs answer from a copy of the last prices. Once the copy reaches the Refresh Interval, the next run fetches the stock tickers from the provider and the crypto pairs from Yahoo, side by side, and keeps the result. The copy carries the provider, the Paid Plan switch, and a fingerprint of the key, never the key itself, so changing any of them drops it. Any save has the next run fetch, as far as the provider's floors allow, though moving a ticker only changes the order served and fetches nothing. A save that changes which tickers are listed fetches past the floors at once, with the copy's quotes standing in for any ticker it cannot fetch yet.
+* **The Copy.** Most runs answer from a copy of the last prices. Once the copy reaches the Refresh Interval, the next run fetches the stock tickers from the provider and the crypto pairs from Yahoo, side by side, and keeps the result. The copy carries the provider, the Paid Plan switch, and a fingerprint of the key, never the key itself, so changing any of them drops it. Any save has the next run fetch, as far as the provider's floors allow, though moving or labelling a ticker only changes what is served and fetches nothing. A save that changes which tickers are listed fetches past the floors at once, with the copy's quotes standing in for any ticker it cannot fetch yet.
 * **A Ticker with No Price** goes out with its status word in `status`, such as `NO ACCESS` or `NO SYMBOL`, rather than being left out. A ticker the provider never answered, timed out on, or rate limited keeps its last good quote.
 * **The Limits.** The framework's ledger counts every call a key sends to Twelve Data and Alpha Vantage, and says how many more fit: Twelve Data's 8 a clock minute and 800 a UTC day, and Alpha Vantage's 20 a routine day and 25 with a save, over a rolling 24 hours. Each call is stamped and saved as its request goes out, so a run the Pebble app cuts short still counts it. A call that never left the phone takes its stamp back off. One that timed out or lost its answer keeps it, since it may have landed. The waits and the floors are the framework's own, the same ones a watchface's stock feature keeps to. A provider that timed out or sent a broken answer with nothing good beside it waits 15 minutes, doubling to 2 hours. A ticker that timed out beside good ones waits for the floor with the rest. When the provider turns away every ticker as `INVALID KEY`, the plugin leaves it alone until you save the page, or for a day. A single ticker answering `INVALID KEY`, as Twelve Data answers some mistyped tickers, stops nothing.
 * **Asking Again.** A ticker refused for a minute's or a second's limit, or left out because the ledger had no room, is asked for again on its own at the first run after its wait is up, whether or not the copy is due, so the tickers that were priced do not spend a second call. Under Alpha Vantage's free key, a ticker that was lost, timed out, or refused for the day keeps no new stamp, so it is due again once the wait is up rather than at the next evening window, and it goes ahead of the others. A ticker is asked for on its own once. If it fails again it goes back to the schedule, so one bad ticker cannot hold every retry.
@@ -122,6 +124,10 @@ Crypto adds 8 Yahoo calls a round under the three keyed providers. A ticker that
 * A market outside New York keeps its weekends but not its own holidays, so `market` reads `open` on a London bank holiday.
 * A ticker priced by Finnhub, Twelve Data, or Alpha Vantage reads New York's market, since only Yahoo names a ticker's market.
 * Every face reading Stocks + Crypto gets the same watchlist.
+
+**Labels**
+
+* A watchface may show a label in capitals, as it shows tickers, and draws a character its font lacks, such as `&`, as a box. Short labels in letters and digits show on the most watchfaces.
 
 **Prices**
 

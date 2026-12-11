@@ -22,7 +22,7 @@ import { SETTINGS_OPTIONS } from '../settings';
 import watchlistPage from './watchlist-page';
 import type { WatchlistOptions } from './watchlist-page';
 
-type Entry = { ticker: string; kind: string };
+type Entry = { ticker: string; kind: string; label?: string };
 
 const OPTIONS: WatchlistOptions = {
   defaultList: [{ ticker: '^GSPC', kind: 'stock' }],
@@ -30,6 +30,7 @@ const OPTIONS: WatchlistOptions = {
   perKind: 8,
   addMessage: 'stocks-crypto-add',
   namesMessage: 'stocks-crypto-names',
+  labelMax: 15,
   calloutBox: '',
   calloutBadge: '',
 };
@@ -105,7 +106,9 @@ function openPage(list: Entry[]) {
     await settle();
   };
 
-  return { input, tickers, add, tap, answerAll, state };
+  const entries = () => JSON.parse(value) as Entry[];
+
+  return { input, tickers, entries, add, tap, answerAll, state };
 }
 
 /** The page code's own rules for its buttons, read out of its source as Clay pastes it into the page. */
@@ -203,5 +206,71 @@ describe('the watchlist page', () => {
     const result = buttonRules().map((rule) => /min-width: (0|44px);/.test(rule) && rule.includes('margin: 0;'));
 
     expect(result).toEqual([true, true]);
+  });
+
+  /** A label typed and kept with Enter has to reach the saved list, and Enter must not save and close the page. */
+  test('keeps a label typed into a ticker\'s box on Enter', async () => {
+    const page = openPage([{ ticker: '^GSPC', kind: 'stock' }]);
+
+    await page.tap('Label ^GSPC');
+    const field = document.querySelector('.sc-main input') as HTMLInputElement;
+
+    field.value = '  S&P   500 ';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    const result = [page.entries(), page.state.submits];
+
+    expect(result).toEqual([[{ ticker: '^GSPC', kind: 'stock', label: 'S&P 500' }], 0]);
+  });
+
+  /** Escape is how the wearer backs out of a label they did not mean to change. */
+  test('puts the label back on Escape', async () => {
+    const page = openPage([{ ticker: '^GSPC', kind: 'stock', label: 'S&P 500' }]);
+
+    await page.tap('Label ^GSPC');
+    const field = document.querySelector('.sc-main input') as HTMLInputElement;
+
+    field.value = 'Something else';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    const result = page.entries();
+
+    expect(result).toEqual([{ ticker: '^GSPC', kind: 'stock', label: 'S&P 500' }]);
+  });
+
+  /** Clearing the box is the only way to take a label off, so an empty box has to leave no label behind. */
+  test('takes the label off when the box is left empty', async () => {
+    const page = openPage([{ ticker: '^GSPC', kind: 'stock', label: 'S&P 500' }]);
+
+    await page.tap('Label ^GSPC');
+    const field = document.querySelector('.sc-main input') as HTMLInputElement;
+
+    field.value = '';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('blur'));
+    await settle();
+    const result = page.entries();
+
+    expect(result).toEqual([{ ticker: '^GSPC', kind: 'stock' }]);
+  });
+
+  /** Tapping × on another row takes the focus out of the box first, and redrawing the list then swallowed the tap or saved the list from before the label. */
+  test('keeps a label left by tapping × on another row, and drops that row', async () => {
+    const page = openPage([{ ticker: '^GSPC', kind: 'stock' }, { ticker: 'MSFT', kind: 'stock' }]);
+
+    await page.tap('Label ^GSPC');
+    const field = document.querySelector('.sc-main input') as HTMLInputElement;
+    const drop = document.querySelector('[aria-label="Drop MSFT"]') as HTMLElement;
+
+    field.value = 'SPX';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('blur'));
+    drop.click();
+    await settle();
+    const result = page.entries();
+
+    expect(result).toEqual([{ ticker: '^GSPC', kind: 'stock', label: 'SPX' }]);
   });
 });

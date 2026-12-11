@@ -90,7 +90,22 @@ export const DEFAULTS = {
   // empty until a save, so a list saved as the two comma lists before the watchlist reads in its place
   WATCHLIST: '',
   REFRESH: '5',
+  // where a ticker's label shows, in place of the ticker or as its name
+  LABELS: 'ticker',
 };
+
+/** Where a ticker's label shows: in place of the ticker, which most faces show, or as its name. */
+export type LabelPlace = 'ticker' | 'name';
+
+/**
+ * Where the settings put a ticker's label, falling back to the ticker for a value the page never offered.
+ *
+ * @param saved The saved Labels Replace.
+ * @return Where the label shows.
+ */
+export function labelPlaceOf(saved: unknown): LabelPlace {
+  return saved === 'name' ? 'name' : 'ticker';
+}
 
 /** What the framework's settings helpers are told about these settings. */
 export const SETTINGS_OPTIONS: SettingsOptions = {
