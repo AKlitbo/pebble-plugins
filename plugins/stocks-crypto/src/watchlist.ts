@@ -9,6 +9,9 @@
  * An entry can carry a label the wearer gave it, such as SPX for ^GSPC, which faces show in place of
  * the ticker or the full name.
  *
+ * An entry switched off stays on the list and is neither fetched nor served. It still counts toward
+ * its kind's 8.
+ *
  * The list holds at most 8 stocks and 8 crypto tickers. A list saved before the watchlist existed was
  * two comma lists, `TICKERS` and `CRYPTO_TICKERS`, and reads as one list with the stocks first.
  */
@@ -34,6 +37,8 @@ export interface WatchEntry {
   kind: Kind;
   /** The wearer's own name for it, left out when there is none. */
   label?: string;
+  /** True for an entry switched off, which is kept on the list and neither fetched nor served. */
+  off?: boolean;
 }
 
 /**
@@ -55,13 +60,17 @@ export function cleanLabel(raw: unknown): string {
   return Array.from(label).slice(0, LABEL_MAX).join('').trim();
 }
 
-/** An entry with only the fields it has, so one with no label saves no extra field. */
-function entryOf(ticker: string, kind: Kind, label: unknown): WatchEntry {
+/** An entry with only the fields it has, so one with no label or switched on saves no extra fields. */
+function entryOf(ticker: string, kind: Kind, label: unknown, off: unknown): WatchEntry {
   const entry: WatchEntry = { ticker, kind };
   const named = cleanLabel(label);
 
   if (named) {
     entry.label = named;
+  }
+
+  if (off === true) {
+    entry.off = true;
   }
 
   return entry;
@@ -84,7 +93,7 @@ function cleaned(entries: WatchEntry[]): WatchEntry[] {
 
     if (STOCK_SYMBOL_RE.test(ticker) && !seen.has(ticker) && count < MOST_TICKERS) {
       seen.add(ticker);
-      kept.push(entryOf(ticker, entry.kind, entry.label));
+      kept.push(entryOf(ticker, entry.kind, entry.label, entry.off));
     }
   }
 
@@ -150,7 +159,17 @@ export function watchlistOf(settings: Record<string, unknown>): WatchEntry[] {
  * @return Its JSON text.
  */
 export function serializeWatchlist(entries: WatchEntry[]): string {
-  return JSON.stringify(entries.map((entry) => entryOf(entry.ticker, entry.kind, entry.label)));
+  return JSON.stringify(entries.map((entry) => entryOf(entry.ticker, entry.kind, entry.label, entry.off)));
+}
+
+/**
+ * The entries switched on, the ones fetched and served.
+ *
+ * @param entries The list.
+ * @return The entries switched on, in the list's order.
+ */
+export function switchedOn(entries: WatchEntry[]): WatchEntry[] {
+  return entries.filter((entry) => !entry.off);
 }
 
 /** What adding a ticker gives back: the longer list, or the reason it was turned away. */

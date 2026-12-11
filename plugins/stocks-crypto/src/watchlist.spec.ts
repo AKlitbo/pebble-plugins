@@ -9,7 +9,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import { addToWatchlist, cleanLabel, DEFAULT_WATCHLIST, parseWatchlist, serializeWatchlist, watchlistOf } from './watchlist';
+import { addToWatchlist, cleanLabel, DEFAULT_WATCHLIST, parseWatchlist, serializeWatchlist, switchedOn, watchlistOf } from './watchlist';
 import type { WatchEntry } from './watchlist';
 
 /** A list of one kind of ticker, named T1, T2, and so on. */
@@ -117,5 +117,23 @@ describe('labels', () => {
     const result = parseWatchlist(saved);
 
     expect(result).toEqual([{ ticker: '^GSPC', kind: 'stock', label: 'SPX' }, { ticker: 'AAPL', kind: 'stock' }]);
+  });
+});
+
+describe('switches', () => {
+  /** A ticker switched off has to stay off after the page saves and the plugin reads the list back. */
+  test('keeps a switch through a save and a read', () => {
+    const saved = serializeWatchlist([{ ticker: 'BTC-USD', kind: 'crypto', off: true }, { ticker: 'AAPL', kind: 'stock', off: false }]);
+
+    const result = parseWatchlist(saved);
+
+    expect(result).toEqual([{ ticker: 'BTC-USD', kind: 'crypto', off: true }, { ticker: 'AAPL', kind: 'stock' }]);
+  });
+
+  /** A ticker switched off is kept so it can come back, but it must not be fetched or served. */
+  test('leaves the tickers switched off out of the ones served, in the list\'s order', () => {
+    const result = switchedOn([{ ticker: 'A', kind: 'stock' }, { ticker: 'B', kind: 'stock', off: true }, { ticker: 'C', kind: 'crypto' }]).map((entry) => entry.ticker);
+
+    expect(result).toEqual(['A', 'C']);
   });
 });

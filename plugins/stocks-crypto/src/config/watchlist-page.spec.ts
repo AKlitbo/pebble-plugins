@@ -22,7 +22,7 @@ import { SETTINGS_OPTIONS } from '../settings';
 import watchlistPage from './watchlist-page';
 import type { WatchlistOptions } from './watchlist-page';
 
-type Entry = { ticker: string; kind: string; label?: string };
+type Entry = { ticker: string; kind: string; label?: string; off?: boolean };
 
 const OPTIONS: WatchlistOptions = {
   defaultList: [{ ticker: '^GSPC', kind: 'stock' }],
@@ -254,6 +254,29 @@ describe('the watchlist page', () => {
     const result = page.entries();
 
     expect(result).toEqual([{ ticker: '^GSPC', kind: 'stock' }]);
+  });
+
+  /** The switch is what keeps a ticker on the list without serving it, so turning it off has to be saved. */
+  test('saves a ticker switched off', async () => {
+    const page = openPage([{ ticker: 'AAPL', kind: 'stock' }, { ticker: 'MSFT', kind: 'stock' }]);
+    const toggle = document.querySelector('[aria-label="Show MSFT on watchfaces"]') as HTMLInputElement;
+
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+    await settle();
+    const result = page.entries();
+
+    expect(result).toEqual([{ ticker: 'AAPL', kind: 'stock' }, { ticker: 'MSFT', kind: 'stock', off: true }]);
+  });
+
+  /** Clay's toggle sheet hides every input inside a .component-toggle, and a label box inside one could not be seen or typed in. */
+  test('keeps the label box outside the toggle look', async () => {
+    const page = openPage([{ ticker: '^GSPC', kind: 'stock' }]);
+
+    await page.tap('Label ^GSPC');
+    const result = (document.querySelector('.sc-main input') as HTMLInputElement).closest('.component-toggle');
+
+    expect(result).toBeNull();
   });
 
   /** Tapping × on another row takes the focus out of the box first, and redrawing the list then swallowed the tap or saved the list from before the label. */

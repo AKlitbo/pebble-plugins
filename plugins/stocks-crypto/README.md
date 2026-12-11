@@ -8,7 +8,7 @@ Every watchface written for Pebble's own Stocks plugin reads Stocks + Crypto wit
 
 - Yahoo with no key, or your own Finnhub, Twelve Data, or Alpha Vantage key.
 - Up to 8 stocks and 8 crypto pairs in one list, in the order you arrange them.
-- A label of your own for any ticker, such as SPX for `^GSPC`.
+- A label of your own for any ticker, such as SPX for `^GSPC`, and a switch to keep a ticker on the list without sending it to watchfaces.
 - The market state for each ticker's own market, with NYSE's holidays.
 - A free key held inside its plan's limits, with a Paid Plan switch to lift them.
 - The last good quote kept for a ticker the provider could not price for a moment.
@@ -30,7 +30,7 @@ Open Stocks + Crypto's settings in the Pebble app.
 | Data Source | Where the stock prices come from: Yahoo, the default, Finnhub, Twelve Data, or Alpha Vantage. Its description on the page says what its free key allows. |
 | API Key | One per keyed provider, shown while that provider is picked. Switching provider and back keeps each key. |
 | Paid Plan | One per keyed provider, off by default. Turn it on if your key is on a paid plan, and the plugin stops holding it to the free plan's limits. |
-| Watchlist | Your tickers, one row each. Add a stock or a crypto pair, move rows up and down, and tap × to drop one. Tap a ticker to give it a label. Up to 8 stocks and 8 crypto pairs. |
+| Watchlist | Your tickers, one row each. Add a stock or a crypto pair, move rows up and down, and tap × to drop one. Tap a ticker to give it a label, and turn its switch off to keep it on the list without fetching it or sending it to watchfaces. Up to 8 stocks and 8 crypto pairs, counting the ones switched off. |
 | Labels Replace | What a label takes the place of on your watch: The Ticker, the default, which most watchfaces show, or The Full Name, which keeps the ticker as it is. |
 | Refresh Interval | How old the prices can get before the next run fetches them again, from 5 minutes to 1 hour, 5 minutes by default. It is a ceiling rather than a schedule, since the Pebble app decides when the plugin runs. |
 

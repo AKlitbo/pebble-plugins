@@ -1,7 +1,7 @@
 /**
  * The watchlist on Stocks + Crypto's settings page, drawn the way Pebble's own Stocks plugin draws
  * its list: an input with its Add buttons, a hint card, and one row per ticker with its name and an ×.
- * Tapping a ticker opens a box for its label.
+ * Each row also carries a switch. Tapping a ticker opens a box for its label.
  *
  * The list lives in the page's hidden `WATCHLIST` row as JSON, so the framework loads and saves it with
  * the other settings. Adding a ticker asks the plugin, which checks what a ticker is, refuses one already
@@ -99,6 +99,7 @@ export default function watchlistPage(this: ClayPage): void {
       '.sc-list-box .sc-status { padding: 0.6rem 0.75rem; border-radius: 0.5rem; background: rgba(128,128,128,.15); font-size: 0.875rem; min-height: 1.25rem; }',
       '.sc-list-box ul { list-style: none; padding: 0; margin: 0.75rem 0 0; }',
       '.sc-list-box li { padding: 0.2rem 0; border-bottom: 1px solid rgba(128,128,128,.25); display: flex; align-items: center; gap: 0.4rem; min-width: 0; }',
+      '.sc-list-box li.sc-off .sc-main, .sc-list-box li.sc-off .sc-tag { opacity: .5; }',
       '.sc-list-box .sc-move { flex: 0 0 auto; display: flex; flex-direction: column; }',
       '.sc-list-box .sc-main { flex: 1 1 auto; min-width: 0; cursor: pointer; }',
       '.sc-list-box .sc-top { display: flex; align-items: baseline; gap: 0.4rem; min-width: 0; }',
@@ -106,6 +107,7 @@ export default function watchlistPage(this: ClayPage): void {
       '.sc-list-box .sc-name { opacity: .7; font-size: 0.875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
       '.sc-list-box .sc-label { flex: 1 1 auto; min-width: 0; color: #ff6b00; font-size: 0.875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
       '.sc-list-box .sc-main input { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.4rem 0.5rem; font-size: 0.9rem; border-radius: 0.4rem; border: 1px solid rgba(128,128,128,.5); background: transparent; color: inherit; }',
+      '.sc-list-box li .sc-switch { flex: 0 0 auto; }',
       '.sc-list-box .sc-tag { flex: 0 0 auto; font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 0.3rem; background: rgba(128,128,128,.25); white-space: nowrap; }',
       '.sc-list-box .sc-tag.sc-crypto { background: rgba(255,107,0,.25); }',
       '.sc-list-box li button { flex: 0 0 auto; box-sizing: border-box; min-width: 44px; width: 44px; height: 44px; margin: 0; padding: 0; background: transparent; border: 0; color: inherit; opacity: .6; font-size: 1.1rem; line-height: 44px; text-align: center; text-transform: none; letter-spacing: normal; }',
@@ -167,7 +169,7 @@ export default function watchlistPage(this: ClayPage): void {
     };
 
     // a value that does not read as a list opens on the default, as a page with nothing saved does
-    const read = (): Array<{ ticker: string; kind: string; label?: string }> => {
+    const read = (): Array<{ ticker: string; kind: string; label?: string; off?: boolean }> => {
       try {
         const saved = JSON.parse(String(store.get() || ''));
 
@@ -177,7 +179,7 @@ export default function watchlistPage(this: ClayPage): void {
       }
     };
 
-    const write = (entries: Array<{ ticker: string; kind: string; label?: string }>): void => {
+    const write = (entries: Array<{ ticker: string; kind: string; label?: string; off?: boolean }>): void => {
       store.set(JSON.stringify(entries));
     };
 
@@ -194,7 +196,7 @@ export default function watchlistPage(this: ClayPage): void {
 
     // the ticker, its label, and its name, or its label box while that is open. a tap or Enter opens
     // the box in place, so the rest of the list stays as it is
-    const fillMain = (main: HTMLElement, entry: { ticker: string; kind: string; label?: string }): void => {
+    const fillMain = (main: HTMLElement, entry: { ticker: string; kind: string; label?: string; off?: boolean }): void => {
       main.textContent = '';
       main.onclick = null;
       main.onkeydown = null;
@@ -265,7 +267,8 @@ export default function watchlistPage(this: ClayPage): void {
 
     const drawList = (): void => {
       const entries = read();
-      const stocks = entries.filter((entry) => entry.kind !== 'crypto').length;
+      // a stock switched off is never priced, so only the ones on count toward Alpha Vantage's cap
+      const stocks = entries.filter((entry) => entry.kind !== 'crypto' && !entry.off).length;
       const picked = provider ? String(provider.get()) : '';
       const free = !(paid && paid.get() === true);
 
@@ -291,13 +294,32 @@ export default function watchlistPage(this: ClayPage): void {
         // its place so the rows line up
         const reorder = make('span', 'sc-move');
         const main = make('span', 'sc-main');
+        // the class borrows Clay's own toggle look, which also hides the checkbox inside it
+        const toggle = make('label', 'sc-switch component-toggle');
+        const onOff = document.createElement('input');
+        const graphic = make('span', 'graphic');
 
+        row.className = entry.off ? 'sc-off' : '';
         reorder.appendChild(button('↑', 'Move ' + entry.ticker + ' up', move(-1), index > 0));
         reorder.appendChild(button('↓', 'Move ' + entry.ticker + ' down', move(1), index < entries.length - 1));
         row.appendChild(reorder);
         fillMain(main, entry);
         row.appendChild(main);
         row.appendChild(make('span', crypto ? 'sc-tag sc-crypto' : 'sc-tag', crypto ? 'Crypto' : 'Stock'));
+
+        onOff.type = 'checkbox';
+        onOff.checked = !entry.off;
+        onOff.setAttribute('aria-label', 'Show ' + entry.ticker + ' on watchfaces');
+
+        onOff.onchange = () => {
+          write(read().map((other) => (other.ticker === entry.ticker ? { ...other, off: !onOff.checked } : other)));
+        };
+
+        graphic.appendChild(make('span', 'slide'));
+        graphic.appendChild(make('span', 'marker'));
+        toggle.appendChild(onOff);
+        toggle.appendChild(graphic);
+        row.appendChild(toggle);
         row.appendChild(button('×', 'Drop ' + entry.ticker, () => write(read().filter((other) => other.ticker !== entry.ticker)), true));
         list.appendChild(row);
       });
@@ -332,7 +354,7 @@ export default function watchlistPage(this: ClayPage): void {
                 return entry;
               }
 
-              const next: { ticker: string; kind: string; label?: string } = { ...entry, label: label };
+              const next: { ticker: string; kind: string; label?: string; off?: boolean } = { ...entry, label: label };
 
               if (!label) {
                 delete next.label;

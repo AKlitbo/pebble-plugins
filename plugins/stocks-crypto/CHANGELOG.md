@@ -7,6 +7,7 @@ All notable changes to Stocks + Crypto are recorded here, following [Keep a Chan
 ### Added
 
 - Added labels, so a ticker can show on your watch as SPX rather than ^GSPC. Tap a ticker in the watchlist to give it one, and pick under Labels Replace whether it takes the place of the ticker or the full name.
+- Added a switch on each ticker, which keeps it on the watchlist without fetching it or sending it to watchfaces.
 
 ### Changed
 

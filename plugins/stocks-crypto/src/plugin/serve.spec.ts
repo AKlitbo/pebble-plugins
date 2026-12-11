@@ -801,3 +801,43 @@ describe('labels', () => {
     expect([textsOf(answer).ticker, phone.calls.length]).toEqual(['Apple', 1]);
   });
 });
+
+describe('switches', () => {
+  /** A ticker switched off stays on the list, but serving or fetching it would spend a free key's calls on a price nobody sees. */
+  test('neither fetches nor serves a ticker switched off', async () => {
+    const list = JSON.stringify([{ ticker: 'AAPL', kind: 'stock' }, { ticker: 'MSFT', kind: 'stock', off: true }, { ticker: 'BTC-USD', kind: 'crypto', off: true }]);
+    const phone = fakePhone({ PROVIDER: 'finnhub', WATCHLIST: list }, { FINNHUB_KEY: 'key' });
+
+    const answer = await run(phone, NOON);
+
+    expect([shown(answer), phone.calls.map((call) => call.symbol)]).toEqual([['AAPL 100.00 Finnhub'], ['AAPL']]);
+  });
+
+  /** A switch invites flipping, and switching a ticker off has nothing new to price, so it is no reason to spend a call. */
+  test('spends no call switching a ticker off, and fetches it again once switched back on', async () => {
+    const phone = fakePhone({ PROVIDER: 'yahoo', WATCHLIST: watch('AAPL, MSFT'), REFRESH: '60' });
+
+    await run(phone, NOON);
+    save(phone, { WATCHLIST: JSON.stringify([{ ticker: 'AAPL', kind: 'stock' }, { ticker: 'MSFT', kind: 'stock', off: true }]) });
+    const off = await run(phone, NOON + 10 * MINUTE_MS);
+    const callsWhileOff = phone.calls.length;
+
+    save(phone, { WATCHLIST: watch('AAPL, MSFT') });
+    const on = await run(phone, NOON + 20 * MINUTE_MS);
+
+    expect([shown(off), callsWhileOff, shown(on), phone.calls[phone.calls.length - 1].symbol]).toEqual([['AAPL $100.00 Yahoo'], 2, ['AAPL $100.00 Yahoo', 'MSFT $100.00 Yahoo'], 'MSFT']);
+  });
+
+  /** A ticker left waiting for a retry and then switched off kept the retry coming due with nothing to ask, so the other prices never refreshed again. */
+  test('keeps refreshing the rest after a ticker waiting for a retry is switched off', async () => {
+    const phone = fakePhone({ PROVIDER: 'twelvedata', WATCHLIST: watch('AAPL, MSFT') }, { TWELVEDATA_KEY: 'key' });
+
+    phone.replies['api.twelvedata.com MSFT'] = TD_MINUTE;
+    await run(phone, NOON);
+    save(phone, { WATCHLIST: JSON.stringify([{ ticker: 'AAPL', kind: 'stock' }, { ticker: 'MSFT', kind: 'stock', off: true }]) });
+    await runEvery5(phone, NOON + 5 * MINUTE_MS, NOON + 40 * MINUTE_MS);
+    const result = callsTo(phone, 'api.twelvedata.com').filter((call) => call.symbol === 'AAPL').length;
+
+    expect(result).toBeGreaterThan(1);
+  });
+});

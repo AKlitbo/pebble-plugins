@@ -12,6 +12,8 @@
  * A ticker the wearer labelled goes out with its label in place of the ticker or the full name, as the
  * settings say.
  *
+ * Tickers switched off on the watchlist are neither fetched nor served.
+ *
  * Most runs answer from the copy of the last prices. Once the copy reaches the Refresh Interval, a run
  * fetches the stock tickers from the wearer's provider and the crypto tickers from Yahoo, side by side,
  * and keeps the result as the new copy. Each provider keeps to its own gates, so a run whose provider
@@ -38,7 +40,7 @@ import type { LabelPlace, Provider } from '../settings';
 import { fingerprint, isFresh, readCopy, saveCopy } from './copies';
 import type { Copy, Entry } from './copies';
 import { afterRound, gateFor, loadGate, pickTickers, saveGate } from './gates';
-import { parseWatchlist, serializeWatchlist, watchlistOf } from '../watchlist';
+import { parseWatchlist, serializeWatchlist, switchedOn, watchlistOf } from '../watchlist';
 
 /** What a run reads from, which a spec stands in for. */
 export interface ServeContext {
@@ -252,6 +254,10 @@ async function priceWith(context: ServeContext, provider: Provider, key: string,
   const spent: Spent = { counted, print, sentMs: counted ? loadLedger(context.storage, id, print, nowMs) : [] };
   const record = loadGate(context.storage, id, print);
 
+  // a ticker waiting to be asked again that has since been switched off or dropped is let go, or a
+  // retry would keep coming due with nothing to ask for and the full round would never come
+  record.pending = record.pending.filter((ticker) => tickers.includes(ticker));
+
   // a run with no copy reads as a save, and a round where nothing answered leaves no copy. a round
   // already run with these settings and this key is not a save, so a phone offline from the start, or
   // since a new key, waits out its backoff rather than fetching every ticker on every run
@@ -338,9 +344,11 @@ async function priceWith(context: ServeContext, provider: Provider, key: string,
 }
 
 /**
- * A fingerprint of the saved settings, with the watchlist in ticker order and without its labels, so a
- * save has the next run fetch while moving or labelling a ticker does not. A move only changes the
- * order served, and a label only the text served, both of which come from the settings on every run.
+ * A fingerprint of the saved settings, with the watchlist in ticker order and without its labels or
+ * switches, so a save has the next run fetch while moving, labelling, or switching a ticker does not.
+ * A move only changes the order served, a label only the text served, and a switch only which tickers
+ * are served, all of which come from the settings on every run. A ticker switched back on still
+ * fetches, since the copy has no quote for it.
  */
 function settingsPrint(storage: Pick<Storage, 'getItem'>): string {
   const text = storage.getItem(SETTINGS_KEY) || '';
@@ -350,7 +358,7 @@ function settingsPrint(storage: Pick<Storage, 'getItem'>): string {
     const watchlist = settings && typeof settings === 'object' && !Array.isArray(settings) ? parseWatchlist(settings.WATCHLIST) : null;
 
     if (watchlist) {
-      const unlabelled = watchlist.map((entry) => ({ ...entry, label: undefined }));
+      const unlabelled = watchlist.map((entry) => ({ ...entry, label: undefined, off: undefined }));
 
       settings.WATCHLIST = serializeWatchlist(unlabelled.sort((one, other) => (one.ticker < other.ticker ? -1 : 1)));
       delete settings.LABELS;
@@ -412,7 +420,7 @@ export async function stockAnswer(context: ServeContext, nowMs: number, item: It
   const { settings, keysRead } = await readAll(context);
   const provider = providerOf(settings.PROVIDER);
   const key = provider.keySetting ? String(settings[provider.keySetting] ?? '').trim().slice(0, KEY_MAX) : '';
-  const watchlist = watchlistOf(settings);
+  const watchlist = switchedOn(watchlistOf(settings));
   const dressing: Dressing = { labels: {}, place: labelPlaceOf(settings.LABELS) };
 
   watchlist.forEach((entry) => {
@@ -431,11 +439,16 @@ export async function stockAnswer(context: ServeContext, nowMs: number, item: It
   const lists = fingerprint(JSON.stringify([provider.id, own.slice(0, limits.tickerCap).sort(), crypto.slice().sort()]));
   const id = `${provider.id}-${limits.paid ? 'paid' : 'free'}-${key ? keyPrint(key) : ''}`;
   const kept = readCopy(context.storage);
+  // a copy covers the lists when it holds a quote for every ticker they price, so switching a ticker
+  // off or dropping one spends no call. a ticker switched back on has no quote in the copy and is
+  // fetched as a new one is. so is one the copy only has as NO ACCESS, such as one past the cap
+  const pricedTickers = [...own.slice(0, limits.tickerCap), ...crypto];
+  const covers = (held: Copy): boolean => held.lists === lists || pricedTickers.every((ticker) => held.entries[ticker] && held.entries[ticker].quote.status !== 'NO ACCESS');
 
   if (provider.keySetting && !keysRead) {
     // the key decides whether the copy is the wearer's, so without it the copy for the same lists
     // is served as it is and nothing is fetched until the keystore opens again
-    if (kept && kept.lists === lists) {
+    if (kept && kept.id.startsWith(`${provider.id}-`) && covers(kept)) {
       return answerOf(kept, order, dressing, refreshMs, nowMs);
     }
 
@@ -446,7 +459,7 @@ export async function stockAnswer(context: ServeContext, nowMs: number, item: It
   // one for other lists keeps its quotes for the tickers still listed, so a save fetches what is new
   // without the rest going blank
   const copy = kept && kept.id === id ? kept : null;
-  const changed = !copy || copy.lists !== lists;
+  const changed = !copy || !covers(copy);
   // a fingerprint of the saved settings, so any save has the next run fetch, as far as the floors
   // allow, and lifts a stop after a bad key
   const saved = settingsPrint(context.storage);
