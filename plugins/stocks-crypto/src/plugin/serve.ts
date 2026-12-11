@@ -35,7 +35,7 @@ import stockUtil from '../../paf/ts/stock/util';
 import type { RequestFn, StockOpts, StockQuote } from '../../paf/ts/stock/util';
 import { limitsFor } from '../limits';
 import type { ProviderId, ProviderLimits } from '../limits';
-import { DEFAULTS, SETTINGS_OPTIONS, YAHOO, labelPlaceOf, providerOf } from '../settings';
+import { DEFAULTS, SETTINGS_OPTIONS, YAHOO, keyFor, labelPlaceOf, providerOf } from '../settings';
 import type { LabelPlace, Provider } from '../settings';
 import { fingerprint, isFresh, readCopy, saveCopy } from './copies';
 import type { Copy, Entry } from './copies';
@@ -65,9 +65,6 @@ interface Priced {
   /** Whether any call went out for it this run. */
   fetched: boolean;
 }
-
-// the longest key any of the providers hands out, with room to spare
-const KEY_MAX = 64;
 
 // a quote with one of these keeps the copy's last good price, since none of them says the price is wrong
 const KEEPS_KEPT = [...UNANSWERED, 'TIMEOUT', 'RATE LIMIT'];
@@ -419,7 +416,7 @@ function answerOf(copy: Copy, order: string[], dressing: Dressing, refreshMs: nu
 export async function stockAnswer(context: ServeContext, nowMs: number, item: Item = 'stock'): Promise<Answer> {
   const { settings, keysRead } = await readAll(context);
   const provider = providerOf(settings.PROVIDER);
-  const key = provider.keySetting ? String(settings[provider.keySetting] ?? '').trim().slice(0, KEY_MAX) : '';
+  const key = keyFor(settings, provider);
   const watchlist = switchedOn(watchlistOf(settings));
   const dressing: Dressing = { labels: {}, place: labelPlaceOf(settings.LABELS) };
 

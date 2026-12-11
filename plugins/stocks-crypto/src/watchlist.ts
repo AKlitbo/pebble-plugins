@@ -22,8 +22,8 @@ import { MOST_TICKERS } from './limits';
 /** The message the settings page sends the plugin to add a ticker. */
 export const ADD_MESSAGE = 'stocks-crypto-add';
 
-/** The message the settings page sends the plugin for the names of the tickers already priced. */
-export const NAMES_MESSAGE = 'stocks-crypto-names';
+/** The message the settings page sends the plugin for each ticker's name and how its last price went. */
+export const STATUS_MESSAGE = 'stocks-crypto-status';
 
 /** The longest label, the same as the longest ticker. */
 export const LABEL_MAX = 15;

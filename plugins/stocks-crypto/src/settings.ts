@@ -11,6 +11,7 @@
  */
 
 import type { SettingsOptions } from '../paf/ts/plugin-app/settings';
+import { cleanKey } from '../paf/ts/stock/ledger';
 import { FREE_PLANS } from '../paf/ts/stock/limits';
 import { ALPHAVANTAGE_TICKERS, limitsFor } from './limits';
 import type { ProviderId } from './limits';
@@ -116,6 +117,18 @@ export const SETTINGS_OPTIONS: SettingsOptions = {
 
 /** The Refresh Interval choices, in minutes, as the page offers them. */
 export const REFRESH_MINUTES = ['5', '10', '15', '30', '60'];
+
+/**
+ * The API key the settings hold for a provider, read through the framework's `cleanKey`, so the plugin,
+ * its settings page, and a watchface on the same key all fingerprint it the same way.
+ *
+ * @param settings The settings as `readSettings` gives them.
+ * @param provider The provider.
+ * @return The key, or an empty string for a provider that needs none or a key not set.
+ */
+export function keyFor(settings: Record<string, unknown>, provider: Provider): string {
+  return provider.keySetting ? cleanKey(String(settings[provider.keySetting] ?? '')) : '';
+}
 
 /**
  * The provider the settings pick, falling back to Yahoo for a value the page never offered.

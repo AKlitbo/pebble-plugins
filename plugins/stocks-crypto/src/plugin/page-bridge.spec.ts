@@ -11,22 +11,28 @@
 import { describe, test, expect } from 'vitest';
 import { LOAD_MESSAGE, SETTINGS_KEY } from '../../paf/ts/plugin-app/settings';
 import type { PluginPebble } from '../../paf/ts/plugin-app/runtime';
+import { saveLedger, keyPrint } from '../../paf/ts/stock/ledger';
 import { SETTINGS_OPTIONS } from '../settings';
-import { ADD_MESSAGE, serializeWatchlist } from '../watchlist';
+import { ADD_MESSAGE, STATUS_MESSAGE, serializeWatchlist } from '../watchlist';
+import { COPY_KEY } from './copies';
 import { handlePage } from './page-bridge';
 
-/** A plugin runtime holding these saved settings, and the handler the page talks to. */
-function pageWith(saved: Record<string, unknown>) {
+// Wednesday 2 December 2026, 14:35 UTC
+const NOW = Date.UTC(2026, 11, 2, 14, 35);
+
+/** A plugin runtime holding these saved settings and secrets, and the handler the page talks to. */
+function pageWith(saved: Record<string, unknown>, secrets: Record<string, string> = {}, prepare: (storage: { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void }) => void = () => undefined) {
   const items = new Map<string, string>([[SETTINGS_KEY, JSON.stringify(saved)]]);
   const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value) };
   let handler: ((message: unknown, respond: (reply: unknown) => void) => void | Promise<void>) | null = null;
   const pebble = {
     registerConfigHandler: (registered: typeof handler) => void (handler = registered),
     refreshSources: () => undefined,
-    secureStorage: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined },
+    secureStorage: { getItem: async (key: string) => secrets[key] ?? null, setItem: async () => undefined, removeItem: async () => undefined },
   } as unknown as PluginPebble;
 
-  handlePage(SETTINGS_OPTIONS, pebble, storage);
+  prepare(storage);
+  handlePage(SETTINGS_OPTIONS, pebble, storage, () => NOW);
 
   return async (message: unknown): Promise<Record<string, unknown>> => {
     let reply: unknown = null;
@@ -65,5 +71,20 @@ describe('handlePage', () => {
     const result = [reply.ticker, reply.kind, reply.watchlist];
 
     expect(result).toEqual(['BTC-USD', 'crypto', undefined]);
+  });
+
+  /** The count a free Alpha Vantage key has left is the number the wearer needs before adding a ticker, and it is kept per key. */
+  test('answers the status with each ticker\'s line and the day\'s count for the key in use', async () => {
+    const copy = { id: 'x', lists: '', roundMs: NOW, retryAtMs: 0, saved: '', order: ['IBM'], entries: { IBM: { quote: { symbol: 'IBM', price: 0, change: 0, changePercent: 0, asOf: '', ok: false, status: 'NO SYMBOL' }, source: 'Alpha Vantage' } } };
+    const ask = pageWith({ PROVIDER: 'alphavantage' }, { ALPHAVANTAGE_KEY: 'free-key' }, (storage) => {
+      storage.setItem(COPY_KEY, JSON.stringify(copy));
+      saveLedger(storage, 'alphavantage', { keyPrint: keyPrint('free-key'), sentMs: [NOW - 60 * 60 * 1000, NOW - 1000] }, NOW);
+      saveLedger(storage, 'alphavantage', { keyPrint: keyPrint('other-key'), sentMs: [NOW - 1000] }, NOW);
+    });
+
+    const reply = await ask({ type: STATUS_MESSAGE });
+    const result = [(reply.lines as Record<string, string>).IBM, String(reply.summary).includes('has had 2 of the 25 calls')];
+
+    expect(result).toEqual(["NO SYMBOL · The provider doesn't know this ticker. Check how it spells it.", true]);
   });
 });

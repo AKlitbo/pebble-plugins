@@ -1,7 +1,8 @@
 /**
  * The watchlist on Stocks + Crypto's settings page, drawn the way Pebble's own Stocks plugin draws
  * its list: an input with its Add buttons, a hint card, and one row per ticker with its name and an ×.
- * Each row also carries a switch. Tapping a ticker opens a box for its label.
+ * Each row also carries a switch, and a line saying how its last price went, under a line saying when
+ * the prices were last fetched. Tapping a ticker opens a box for its label.
  *
  * The list lives in the page's hidden `WATCHLIST` row as JSON, so the framework loads and saves it with
  * the other settings. Adding a ticker asks the plugin, which checks what a ticker is, refuses one already
@@ -47,9 +48,9 @@ export interface WatchlistOptions {
   perKind: number;
   /** The longest label. */
   labelMax: number;
-  /** The plugin's add and names messages. */
+  /** The plugin's add and status messages. */
   addMessage: string;
-  namesMessage: string;
+  statusMessage: string;
   /** The framework's callout box and its warning badge, each the body of one CSS rule. */
   calloutBox: string;
   calloutBadge: string;
@@ -70,6 +71,9 @@ export default function watchlistPage(this: ClayPage): void {
     const options = holder.config.moduleOptions;
     const bridge = (window as unknown as { Pebble?: PageBridge }).Pebble;
     const names: Record<string, string> = {};
+    // how each ticker's last price went, and when the prices were last fetched, as the plugin says
+    let lines: Record<string, string> = {};
+    let summary = '';
     // the ticker whose label box is open, and what has been typed in it so far
     let editing = '';
     let draft = '';
@@ -106,8 +110,10 @@ export default function watchlistPage(this: ClayPage): void {
       '.sc-list-box .sc-symbol { flex: 0 0 auto; font-weight: 700; white-space: nowrap; }',
       '.sc-list-box .sc-name { opacity: .7; font-size: 0.875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
       '.sc-list-box .sc-label { flex: 1 1 auto; min-width: 0; color: #ff6b00; font-size: 0.875rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
+      '.sc-list-box .sc-line { font-size: 0.8rem; line-height: 1.15rem; opacity: .7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
       '.sc-list-box .sc-main input { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.4rem 0.5rem; font-size: 0.9rem; border-radius: 0.4rem; border: 1px solid rgba(128,128,128,.5); background: transparent; color: inherit; }',
       '.sc-list-box li .sc-switch { flex: 0 0 auto; }',
+      '.sc-list-box .sc-summary { font-size: 0.85rem; line-height: 1.3rem; color: #a4a4a4; margin: 0.6rem 0 0; }',
       '.sc-list-box .sc-tag { flex: 0 0 auto; font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 0.3rem; background: rgba(128,128,128,.25); white-space: nowrap; }',
       '.sc-list-box .sc-tag.sc-crypto { background: rgba(255,107,0,.25); }',
       '.sc-list-box li button { flex: 0 0 auto; box-sizing: border-box; min-width: 44px; width: 44px; height: 44px; margin: 0; padding: 0; background: transparent; border: 0; color: inherit; opacity: .6; font-size: 1.1rem; line-height: 44px; text-align: center; text-transform: none; letter-spacing: normal; }',
@@ -135,6 +141,7 @@ export default function watchlistPage(this: ClayPage): void {
     const addStock = make('button', '', 'Add Stock') as HTMLButtonElement;
     const addCrypto = make('button', '', 'Add Crypto') as HTMLButtonElement;
     const status = make('div', 'sc-status');
+    const summaryLine = make('p', 'sc-summary');
     const list = document.createElement('ul');
     const note = make('p', 'sc-note');
     // the warning callout the framework draws its location notes in, where crypto is added
@@ -160,6 +167,7 @@ export default function watchlistPage(this: ClayPage): void {
     box.appendChild(buttons);
     box.appendChild(cryptoNote);
     box.appendChild(status);
+    box.appendChild(summaryLine);
     box.appendChild(list);
     box.appendChild(note);
     holder.$element[0].appendChild(box);
@@ -194,8 +202,8 @@ export default function watchlistPage(this: ClayPage): void {
       return tap;
     };
 
-    // the ticker, its label, and its name, or its label box while that is open. a tap or Enter opens
-    // the box in place, so the rest of the list stays as it is
+    // the ticker's name, label, and how its last price went, or its label box while that is open. a
+    // tap or Enter opens the box in place, so the rest of the list stays as it is
     const fillMain = (main: HTMLElement, entry: { ticker: string; kind: string; label?: string; off?: boolean }): void => {
       main.textContent = '';
       main.onclick = null;
@@ -236,6 +244,7 @@ export default function watchlistPage(this: ClayPage): void {
         main.appendChild(make('div', 'sc-name', names[entry.ticker]));
       }
 
+      main.appendChild(make('div', 'sc-line', entry.off ? "Off, so watchfaces don't get it." : lines[entry.ticker] || 'Not fetched yet.'));
       main.setAttribute('role', 'button');
       main.setAttribute('tabindex', '0');
       main.setAttribute('aria-label', 'Label ' + entry.ticker);
@@ -328,6 +337,7 @@ export default function watchlistPage(this: ClayPage): void {
         ? 'A free Alpha Vantage key prices your first ' + options.alphaVantageCap + ' stocks. The ones after show NO ACCESS.'
         : '';
       say(entries.length ? 'Tap × to drop a ticker, and the arrows to move it.' : 'No tickers yet. Add one above.');
+      summaryLine.textContent = summary;
     };
 
     // the box a ticker's label is typed into, in place of its name. Enter or leaving the box keeps
@@ -491,10 +501,13 @@ export default function watchlistPage(this: ClayPage): void {
           return;
         }
 
-        bridge.sendMessage('plugin', { type: options.namesMessage }).then((reply) => {
-          const known = ((reply || {}) as { names?: Record<string, string> }).names || {};
+        bridge.sendMessage('plugin', { type: options.statusMessage }).then((reply) => {
+          const answer = (reply || {}) as { names?: Record<string, string>; lines?: Record<string, string>; summary?: string };
+          const known = answer.names || {};
 
           Object.keys(known).forEach((ticker) => (names[ticker] = known[ticker]));
+          lines = answer.lines || {};
+          summary = answer.summary || '';
           draw();
         }).catch(() => undefined);
       });

@@ -29,7 +29,7 @@ const OPTIONS: WatchlistOptions = {
   alphaVantageCap: 4,
   perKind: 8,
   addMessage: 'stocks-crypto-add',
-  namesMessage: 'stocks-crypto-names',
+  statusMessage: 'stocks-crypto-status',
   labelMax: 15,
   calloutBox: '',
   calloutBadge: '',

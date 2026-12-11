@@ -6,17 +6,21 @@
  * lists before the watchlist existed opens as one list, and a Save keeps it. The page asks here to add
  * a ticker, so the checks on what a ticker is, on duplicates, and on the caps are written once, beside
  * the plugin that reads the list. It also asks for the names the last prices came with, to show beside
- * each ticker.
+ * each ticker, with the line under each ticker and the line above the list that say how the last
+ * prices went.
  */
 
-import { LOAD_MESSAGE, SAVE_MESSAGE, handleSettings } from '../../paf/ts/plugin-app/settings';
+import { LOAD_MESSAGE, SAVE_MESSAGE, handleSettings, readSettings } from '../../paf/ts/plugin-app/settings';
 import type { SettingsOptions, SettingsStorage } from '../../paf/ts/plugin-app/settings';
 import type { PluginPebble } from '../../paf/ts/plugin-app/runtime';
-import { ADD_MESSAGE, NAMES_MESSAGE, addToWatchlist, parseWatchlist, serializeWatchlist, watchlistOf } from '../watchlist';
+import { COUNTED, dayUse, keyPrint, loadLedger } from '../../paf/ts/stock/ledger';
+import type { DayUse } from '../../paf/ts/stock/ledger';
+import { ADD_MESSAGE, STATUS_MESSAGE, addToWatchlist, parseWatchlist, serializeWatchlist, watchlistOf } from '../watchlist';
 import type { Kind } from '../watchlist';
 import { readCopy } from './copies';
 import { liftStops } from './gates';
-import { PROVIDERS } from '../settings';
+import { PROVIDERS, keyFor, providerOf } from '../settings';
+import { summaryLine, tickerLines } from './status';
 
 /** A config handler, as the plugin runtime calls one. */
 type ConfigHandler = (message: unknown, respond: (reply: unknown) => void) => void | Promise<void>;
@@ -37,6 +41,33 @@ function namesOf(storage: SettingsStorage): Record<string, string> {
   return names;
 }
 
+/**
+ * How the last prices went, for the page: each ticker's name and line, and the line above the list.
+ *
+ * The day's count is read only for a free key the ledger counts, and only when the encrypted storage
+ * gives the key up, since each key keeps its own count. Without the key the line leaves the count out.
+ */
+async function statusOf(options: SettingsOptions, pebble: PluginPebble, storage: SettingsStorage, nowMs: number): Promise<{ names: Record<string, string>; lines: Record<string, string>; summary: string }> {
+  const copy = readCopy(storage);
+  let use: DayUse | null = null;
+  let label = '';
+
+  try {
+    const settings = await readSettings(options, pebble, storage, true);
+    const provider = providerOf(settings.PROVIDER);
+    const key = keyFor(settings, provider);
+    const paid = provider.paidSetting ? settings[provider.paidSetting] === true : false;
+
+    label = provider.label;
+    // counted the way a run counts, a free plan on a provider the ledger holds to its plan
+    use = key && COUNTED.includes(provider.id) && !paid ? dayUse(provider.id, loadLedger(storage, provider.id, keyPrint(key), nowMs), nowMs) : null;
+  } catch {
+    // a keystore that will not open leaves the count out, and the rest of the status still shows
+  }
+
+  return { names: namesOf(storage), lines: tickerLines(copy), summary: summaryLine(copy, use, label, nowMs) };
+}
+
 /** The message's type, or undefined for anything that is not a message. */
 function typeOf(message: unknown): unknown {
   return typeof message === 'object' && message !== null ? (message as { type?: unknown }).type : undefined;
@@ -48,8 +79,9 @@ function typeOf(message: unknown): unknown {
  * @param options The plugin's settings options.
  * @param pebble The plugin runtime's `Pebble`.
  * @param storage Where the settings that are not secret are kept, normally `localStorage`.
+ * @param clock Reads the time now, normally `Date.now`.
  */
-export function handlePage(options: SettingsOptions, pebble: PluginPebble, storage: SettingsStorage): void {
+export function handlePage(options: SettingsOptions, pebble: PluginPebble, storage: SettingsStorage, clock: () => number = Date.now): void {
   let settingsHandler: ConfigHandler | null = null;
   // the framework's handler is caught here rather than registered, so this one answers first
   const catcher = Object.assign(Object.create(pebble) as PluginPebble, {
@@ -61,8 +93,8 @@ export function handlePage(options: SettingsOptions, pebble: PluginPebble, stora
   pebble.registerConfigHandler(async (message, respond) => {
     const type = typeOf(message);
 
-    if (type === NAMES_MESSAGE) {
-      respond({ names: namesOf(storage) });
+    if (type === STATUS_MESSAGE) {
+      respond(await statusOf(options, pebble, storage, clock()));
       return;
     }
 

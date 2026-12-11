@@ -8,6 +8,7 @@ All notable changes to Stocks + Crypto are recorded here, following [Keep a Chan
 
 - Added labels, so a ticker can show on your watch as SPX rather than ^GSPC. Tap a ticker in the watchlist to give it one, and pick under Labels Replace whether it takes the place of the ticker or the full name.
 - Added a switch on each ticker, which keeps it on the watchlist without fetching it or sending it to watchfaces.
+- Added each ticker's last price to the settings page, or the reason it has none and what to do about it. A line above the list says when the prices were last fetched, and how many of a free Twelve Data or Alpha Vantage key's calls the day has used.
 
 ### Changed
 

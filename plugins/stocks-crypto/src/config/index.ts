@@ -12,7 +12,7 @@ import { CALLOUT_BADGE, CALLOUT_BOX } from '../../paf/ts/clay/callout-style';
 import type { ClayConfigItem } from '../../paf/ts/clay/types';
 import { ALPHAVANTAGE_TICKERS, MOST_TICKERS } from '../limits';
 import { DEFAULTS, PROVIDERS, REFRESH_MINUTES } from '../settings';
-import { ADD_MESSAGE, DEFAULT_WATCHLIST, LABEL_MAX, NAMES_MESSAGE } from '../watchlist';
+import { ADD_MESSAGE, DEFAULT_WATCHLIST, LABEL_MAX, STATUS_MESSAGE } from '../watchlist';
 import watchlistPage from './watchlist-page';
 import type { WatchlistOptions } from './watchlist-page';
 
@@ -41,7 +41,7 @@ const WATCHLIST_OPTIONS: WatchlistOptions = {
   defaultList: DEFAULT_WATCHLIST,
   alphaVantageCap: ALPHAVANTAGE_TICKERS,
   addMessage: ADD_MESSAGE,
-  namesMessage: NAMES_MESSAGE,
+  statusMessage: STATUS_MESSAGE,
   perKind: MOST_TICKERS,
   labelMax: LABEL_MAX,
   calloutBox: CALLOUT_BOX,
