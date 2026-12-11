@@ -7,6 +7,8 @@
  * for each item in a run of its own, so the second run finds the copy the first one made, and asking
  * for crypto spends no calls of its own.
  *
+ * Each ticker's `market` is its own market's state, where its quote names the market.
+ *
  * Most runs answer from the copy of the last prices. Once the copy reaches the Refresh Interval, a run
  * fetches the stock tickers from the wearer's provider and the crypto tickers from Yahoo, side by side,
  * and keeps the result as the new copy. Each provider keeps to its own gates, so a run whose provider
@@ -358,19 +360,23 @@ function settingsPrint(storage: Pick<Storage, 'getItem'>): string {
 /** The items the plugin serves, as a request names them. */
 export type Item = 'stock' | 'crypto';
 
+/** One served ticker, with its own market's state. */
+function instanceOf(entry: Entry, ticker: string, nowMs: number): SourceInstance {
+  return stockInstance(entry.quote, ticker, { source: entry.source, market: schedule.marketPhase(nowMs, entry.quote.hours) });
+}
+
 /**
- * A copy's answer for one item, each ticker in the watchlist's order with its provider and New York's
- * market state. The order comes from the settings rather than the copy, so moving a ticker on the page
- * shows at once and spends no call.
+ * A copy's answer for one item, each ticker in the watchlist's order with its provider and its
+ * market's state. The order comes from the settings rather than the copy, so moving a ticker on the
+ * page shows at once and spends no call.
  */
 function answerOf(copy: Copy, order: string[], refreshMs: number, nowMs: number): Answer {
-  const market = schedule.marketPhase(nowMs);
   const due = copy.retryAtMs > 0 ? Math.min(copy.retryAtMs, copy.roundMs + refreshMs) : copy.roundMs + refreshMs;
   const tickers = order.filter((ticker) => copy.entries[ticker]);
 
   return {
     validUntilMs: due > nowMs ? due : nowMs + refreshMs,
-    instances: tickers.map((ticker) => stockInstance(copy.entries[ticker].quote, ticker, { source: copy.entries[ticker].source, market })),
+    instances: tickers.map((ticker) => instanceOf(copy.entries[ticker], ticker, nowMs)),
   };
 }
 

@@ -8,6 +8,7 @@ Every watchface written for Pebble's own Stocks plugin reads Stocks + Crypto wit
 
 - Yahoo with no key, or your own Finnhub, Twelve Data, or Alpha Vantage key.
 - Up to 8 stocks and 8 crypto pairs in one list, in the order you arrange them.
+- The market state for each ticker's own market, with NYSE's holidays.
 - A free key held inside its plan's limits, with a Paid Plan switch to lift them.
 - The last good quote kept for a ticker the provider could not price for a moment.
 - Your API keys kept in the phone's encrypted storage.
@@ -72,7 +73,7 @@ Both carry the same properties. The first five are Pebble's, in Pebble's text, a
 | `currency` | The currency code, such as `USD` or `GBp` for pence. |
 | `updated` | When the quote is from, with its time on the phone's clock. |
 | `source` | The provider it came from. |
-| `market` | New York's market state, `open`, `postclose`, or `closed`, with NYSE's holidays and 13:00 early closes. |
+| `market` | The ticker's own market's state, `open`, `postclose` for six hours after the close, or `closed`. Yahoo names each ticker's market, and crypto is always `open`. A ticker from another provider reads New York's market, with NYSE's holidays and 13:00 early closes. |
 | `status` | A word such as `NO ACCESS` or `RATE LIMIT`, on a ticker with no price. |
 
 ## How It Works
@@ -118,7 +119,8 @@ Crypto adds 8 Yahoo calls a round under the three keyed providers. A ticker that
 **Coverage**
 
 * Twelve Data's free key covers US markets only, and Finnhub's free key refuses most tickers outside the US and most indexes. Both answer `NO ACCESS`.
-* `market` is New York's market state, not the ticker's own market's.
+* A market outside New York keeps its weekends but not its own holidays, so `market` reads `open` on a London bank holiday.
+* A ticker priced by Finnhub, Twelve Data, or Alpha Vantage reads New York's market, since only Yahoo names a ticker's market.
 * Every face reading Stocks + Crypto gets the same watchlist.
 
 **Prices**

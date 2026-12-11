@@ -737,3 +737,35 @@ describe('a paid plan', () => {
     expect(result).toBe(2);
   });
 });
+
+/** The properties one served ticker goes out with, by name, as text. */
+function textsOf(answer: Awaited<ReturnType<typeof run>>, index = 0): Record<string, string | undefined> {
+  const properties = (typeof answer === 'string' ? [] : answer.instances)[index]?.properties || {};
+
+  return Object.fromEntries(Object.entries(properties).map(([name, property]) => [name, property?.shortText?.text]));
+}
+
+describe("each ticker's market", () => {
+  /** Crypto trades all weekend, and reading it as shut on a Saturday said its price was stale when it was not. */
+  test('serves crypto as open on a Saturday while a stock reads closed', async () => {
+    const phone = fakePhone({ PROVIDER: 'yahoo', WATCHLIST: watch('AAPL', 'BTC-USD') });
+
+    phone.replies['query1.finance.yahoo.com BTC-USD'] = {
+      error: null,
+      body: JSON.stringify({ chart: { result: [{ meta: { symbol: 'BTC-USD', regularMarketPrice: 100, chartPreviousClose: 99, currency: 'USD', exchangeTimezoneName: 'UTC', instrumentType: 'CRYPTOCURRENCY' } }] } }),
+    };
+
+    const answer = await run(phone, ny(12, 0, 7));
+
+    expect([textsOf(answer, 0).market, textsOf(answer, 1).market]).toEqual(['closed', 'open']);
+  });
+
+  /** Thanksgiving is a weekday, and reading New York open on it told the wearer prices were moving when the market was shut. */
+  test('serves a New York stock as closed on Thanksgiving', async () => {
+    const phone = fakePhone({ PROVIDER: 'yahoo', WATCHLIST: watch('AAPL') });
+
+    const result = textsOf(await run(phone, ny(12, 0, 26))).market;
+
+    expect(result).toBe('closed');
+  });
+});

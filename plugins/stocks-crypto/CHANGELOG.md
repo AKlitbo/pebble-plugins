@@ -4,6 +4,10 @@ All notable changes to Stocks + Crypto are recorded here, following [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- Watchfaces that show whether the market is open now get each ticker's own market from Yahoo, so a London stock reads open during London's hours and crypto reads open all weekend.
+
 ### Fixed
 
 - Fixed a free Twelve Data or Alpha Vantage key spending calls on US market holidays, and the market reading open on them.
